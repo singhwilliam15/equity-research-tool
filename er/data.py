@@ -35,6 +35,9 @@ _MAP = {
     "long_term_debt": ["Long Term Debt", "Long Term Debt And Capital Lease Obligation"],
     "debt_repayment": ["Repayment Of Debt"],
     "shares_out": ["Ordinary Shares Number", "Share Issued"],
+    "dividends_paid": ["Cash Dividends Paid", "Common Stock Dividend Paid"],
+    "buybacks": ["Repurchase Of Capital Stock", "Common Stock Payments"],
+    "debt_issued": ["Issuance Of Debt", "Long Term Debt Issuance"],
 }
 # which statement each line comes from
 _STMT = {c: "income" for c in ["revenue", "ebitda", "ebit", "net_income", "interest", "cogs",
@@ -43,7 +46,8 @@ _STMT.update({c: "balance" for c in ["equity", "debt", "total_assets", "current_
                                      "receivables", "inventory", "payables", "current_assets", "ppe",
                                      "total_liabilities", "retained_earnings", "long_term_debt",
                                      "shares_out"]})
-_STMT.update({c: "cash" for c in ["cfo", "capex", "depreciation", "debt_repayment"]})
+_STMT.update({c: "cash" for c in ["cfo", "capex", "depreciation", "debt_repayment",
+                                  "dividends_paid", "buybacks", "debt_issued"]})
 
 
 def _pick(frame: pd.DataFrame, names: list[str]) -> pd.Series:
@@ -63,7 +67,8 @@ def from_yfinance_frames(income: pd.DataFrame, balance: pd.DataFrame, cash: pd.D
         out[col] = s
     df = pd.DataFrame(out).reindex(columns=COLUMNS).sort_index()
     df = df[~df.index.duplicated(keep="last")].astype(float)
-    return df.dropna(how="all")  # yfinance often returns a blank oldest year
+    # yfinance often returns a blank or partial oldest year: keep only years with a P&L or balance sheet
+    return df.dropna(subset=["revenue", "total_assets"], how="all")
 
 
 def fetch_live(ticker: str):
