@@ -14,6 +14,7 @@ EXTRA = [
     "receivables", "inventory", "payables", "current_assets", "ppe",
     "total_liabilities", "retained_earnings", "long_term_debt",
     "debt_repayment", "shares_out", "dividends_paid", "buybacks", "debt_issued",
+    "interest_income", "net_interest_income", "net_loans", "investments", "staff_cost", "opex",
 ]
 COLUMNS = CORE + EXTRA
 # shares_out is a count (crore for INR frames, millions otherwise), not money
@@ -31,4 +32,7 @@ LABELS = {
     "long_term_debt": "Long-term debt", "debt_repayment": "Debt repaid (cash flow)",
     "shares_out": "Shares outstanding", "dividends_paid": "Dividends paid (cash flow)",
     "buybacks": "Share buybacks (cash flow)", "debt_issued": "Debt raised (cash flow)",
+    "interest_income": "Interest income (banks)", "net_interest_income": "Net interest income (banks)",
+    "net_loans": "Net loans (banks)", "investments": "Investments (banks)",
+    "staff_cost": "Staff cost", "opex": "Operating expense (G&A line)",
 }

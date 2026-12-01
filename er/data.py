@@ -38,10 +38,19 @@ _MAP = {
     "dividends_paid": ["Cash Dividends Paid", "Common Stock Dividend Paid"],
     "buybacks": ["Repurchase Of Capital Stock", "Common Stock Payments"],
     "debt_issued": ["Issuance Of Debt", "Long Term Debt Issuance"],
+    # bank lines (blank for most non-financial companies)
+    "interest_income": ["Interest Income"],
+    "net_interest_income": ["Net Interest Income"],
+    "net_loans": ["Net Loan", "Loans Receivable"],
+    "investments": ["Investments And Advances", "Available For Sale Securities"],
+    "staff_cost": ["Salaries And Wages"],
+    "opex": ["General And Administrative Expense", "Operating Expense"],
 }
 # which statement each line comes from
 _STMT = {c: "income" for c in ["revenue", "ebitda", "ebit", "net_income", "interest", "cogs",
-                               "gross_profit", "sga", "pretax_income", "tax"]}
+                               "gross_profit", "sga", "pretax_income", "tax", "interest_income",
+                               "net_interest_income", "staff_cost", "opex"]}
+_STMT.update({c: "balance" for c in ["net_loans", "investments"]})
 _STMT.update({c: "balance" for c in ["equity", "debt", "total_assets", "current_liabilities", "cash",
                                      "receivables", "inventory", "payables", "current_assets", "ppe",
                                      "total_liabilities", "retained_earnings", "long_term_debt",
