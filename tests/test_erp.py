@@ -109,3 +109,26 @@ def test_shipped_hdfc_revenue_mix_is_sourced_and_gives_the_expected_erp():
     assert t.loc["global", "total_erp"] < r["erp"] < t.loc["india", "total_erp"]
     assert assumptions.for_company("HDFCBANK.NS")["erp_basis"].startswith("revenue-weighted")
     assert assumptions.for_company("LT.NS")["erp_basis"] == "market default"                # no annual report mix saved yet
+
+
+def test_a_calculated_remainder_is_allowed_only_when_its_working_is_written_down():
+    e = entry(amounts={"india": 60.0, "global": 40.0}, quote="India 60.00 Outside India 100.00 of which named 60.00")
+    assert any("does not appear in the quote" in p for p in erp.validate_entry(e, table()))
+    e["calculated"] = {"global": "Outside India 100.00 less named 60.00 = 40.00"}
+    assert erp.validate_entry(e, table()) == []
+
+
+def test_shipped_annual_report_mixes_validate_and_match_the_printed_totals():
+    t, mixes = erp.load_table(), erp.load_mixes()
+    for k in ("RELIANCE.NS", "TATASTEEL.NS", "SUNPHARMA.NS", "BRITANNIA.NS", "NTPC.NS"):
+        assert erp.validate_entry(mixes[k], t) == [], k
+        assert erp.company_erp(k, t, mixes)["erp"] > t.loc["global", "total_erp"] * 0.9      # sanity: a blend of India and abroad
+    a = lambda k, r: mixes[k]["amounts"][r]
+    assert a("RELIANCE.NS", "india") + a("RELIANCE.NS", "global") == 1175919                  # printed total, p169
+    ts = mixes["TATASTEEL.NS"]["amounts"]
+    assert sum(ts.values()) == pytest.approx(232139.94, abs=0.01)                             # consolidated revenue, p537
+    assert sum(mixes["SUNPHARMA.NS"]["amounts"].values()) == pytest.approx(582201.1, abs=0.1)  # Rs million, p303
+    assert sum(mixes["BRITANNIA.NS"]["amounts"].values()) == pytest.approx(19151.59, abs=0.01)
+    assert sum(mixes["NTPC.NS"]["amounts"].values()) == pytest.approx(185474.14, abs=0.01)
+    assert erp.company_erp("SUNPHARMA.NS", t, mixes)["erp"] < erp.company_erp("NTPC.NS", t, mixes)["erp"]   # abroad-heavy < domestic
+    assert assumptions.for_company("ASIANPAINT.NS")["erp_basis"] == "market default"           # report has no geographic split

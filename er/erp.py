@@ -73,6 +73,8 @@ def validate_entry(e: dict, table: pd.DataFrame) -> list[str]:
             p.append(f"unknown region key {k}")
         elif float(v) <= 0:
             p.append(f"{k}: amount must be positive")
+        elif k in (e.get("calculated") or {}):
+            continue                                                # a remainder: its working is written in e["calculated"][k]
         elif not _amount_in(e["quote"], float(v)):
             p.append(f"{k}: amount {v} does not appear in the quote")
     return p

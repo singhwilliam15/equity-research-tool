@@ -32,6 +32,71 @@ def snippet(text: str, start: str, end: str) -> str:
     return text[a:b]
 
 
+RAW = ROOT / "data" / "erp" / "raw"
+OWNER = "Claude, first-pass; owner check pending"
+
+
+def raw_pdf(ticker: str) -> Path:
+    return RAW / f"{ticker}_2026-03-31_annual_report.pdf"
+
+
+def other_companies() -> dict:
+    """Owner-supplied FY2025-26 annual reports. Each quote is cut from the PDF page; amounts are as printed."""
+    out = {}
+    # Reliance: consolidated note 37 (V), secondary segment information (external turnover)
+    out["RELIANCE.NS"] = dict(
+        fy="FY2026 (year to 31 March 2026)", unit="Rs crore", amounts={"india": 748203, "global": 427716},
+        source="Reliance Industries Integrated Annual Report 2025-26, consolidated financial statements, note 37 (V) secondary segment information",
+        source_url="https://www.ril.com/reports/RIL-Integrated-Annual-Report-2025-26.pdf", page=169,
+        quote=snippet(page_text(raw_pdf("RELIANCE.NS"), 169), "Secondary Segment Information", "Total 11,75,919 10,71,174"),
+        reviewed_by=OWNER,
+        note="External turnover within India is mapped to India. 'Outside India' is mapped to the global GDP-weighted average "
+             "because the report does not name the countries.")
+    # Tata Steel: consolidated note 43, revenue by geographical location of customers
+    ts = page_text(raw_pdf("TATASTEEL.NS"), 537)
+    out["TATASTEEL.NS"] = dict(
+        fy="FY2026 (year to 31 March 2026)", unit="Rs crore",
+        amounts={"india": 130808.88, "region_asia": 8508.48, "united_kingdom": 15313.57,
+                 "region_western_europe": 53720.85, "global": 23788.16},
+        calculated={"global": "Outside India 101,331.06 less Asia 8,508.48, UK 15,313.57 and other European countries 53,720.85 "
+                              "= 23,788.16, the part of overseas revenue the report does not name"},
+        source="Tata Steel Integrated Report & Annual Accounts 2025-26, consolidated financial statements, note 43 segment reporting (revenue by location of customers)",
+        source_url="https://www.tatasteel.com/investors/", page=537,
+        quote=snippet(ts, "Details of revenue based on geographical location of customers", "53,720.85 crore"),
+        reviewed_by=OWNER,
+        note="'Other European countries' is mapped to the Western Europe GDP-weighted average (includes the Netherlands). The "
+             "remainder of overseas revenue, which the report does not name, is calculated and mapped to the global average.")
+    # Sun Pharma: consolidated note 52 segment reporting (Rs million)
+    out["SUNPHARMA.NS"] = dict(
+        fy="FY2026 (year to 31 March 2026)", unit="Rs million",
+        amounts={"india": 196941.9, "united_states": 176198.6, "global": 116837.2 + 92223.4},
+        source="Sun Pharmaceutical Industries Annual Report 2025-26, consolidated financial statements, note 52 segment reporting (revenue by geography)",
+        source_url="https://www.sunpharma.com/investors", page=303,
+        quote=snippet(page_text(raw_pdf("SUNPHARMA.NS"), 303), "Revenue by geography", "582,201.1 520,412.5"),
+        calculated={"global": "Emerging markets 116,837.2 plus Rest of the world 92,223.4 = 209,060.6"},
+        reviewed_by=OWNER,
+        note="Emerging markets and Rest of the world are not split by country in the report, so together they are mapped to the "
+             "global GDP-weighted average. This is a simplification: emerging markets alone would carry a higher premium.")
+    # Britannia: consolidated, revenue by geographical market (Rs crore)
+    out["BRITANNIA.NS"] = dict(
+        fy="FY2026 (year to 31 March 2026)", unit="Rs crore", amounts={"india": 18043.67, "global": 1107.92},
+        source="Britannia Industries Annual Report 2025-26, consolidated financial statements, segment information (revenue by geographical market)",
+        source_url="https://www.britannia.co.in/investors", page=157,
+        quote=snippet(page_text(raw_pdf("BRITANNIA.NS"), 157), "Revenue by Geographical Market", "19,151.59 17,942.67"),
+        reviewed_by=OWNER,
+        note="'Outside India' is mapped to the global GDP-weighted average because the report does not name the countries.")
+    # NTPC: consolidated, disaggregation of revenue by geographical market (Rs crore, total column)
+    out["NTPC.NS"] = dict(
+        fy="FY2026 (year to 31 March 2026)", unit="Rs crore", amounts={"india": 184227.40, "global": 1246.74},
+        source="NTPC Integrated Annual Report 2025-26, consolidated financial statements, revenue from contracts with customers by geographical markets",
+        source_url="https://www.ntpc.co.in/investors", page=256,
+        quote=snippet(page_text(raw_pdf("NTPC.NS"), 256), "India 1,75,773.99", "Outside India - - 1,246.74 959.63 1,246.74 959.63"),
+        reviewed_by=OWNER,
+        note="The total column is used. Outside-India revenue (mainly export of energy to Nepal and Bangladesh and consultancy) is "
+             "mapped to the global GDP-weighted average.")
+    return out
+
+
 def main() -> None:
     table = erp.load_table()
     t = page_text(HDFC_AR, 470)
@@ -46,6 +111,7 @@ def main() -> None:
                  "Bahrain, Singapore and the Dubai International Financial Centre, plus offshore banking units in India) "
                  "are mapped to the global GDP-weighted average because the report does not split them further."),
     }
+    entries.update(other_companies())
     for t_, e in entries.items():
         problems = erp.validate_entry(e, table)
         if problems:
