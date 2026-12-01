@@ -13,14 +13,17 @@ import pandas as pd
 from . import interpret as _interpret
 
 BANK_DIR = Path(__file__).resolve().parent.parent / "data" / "snapshots" / "banks"
-REPORTED_COLUMNS = ["period_end", "gnpa_pct", "nnpa_pct", "pcr_pct", "casa_pct", "car_pct", "cet1_pct", "nim_pct",
-                    "credit_cost_pct", "cost_to_income_pct", "roa_pct", "roe_pct", "source", "source_url",
-                    "as_of", "note"]
+REPORTED_COLUMNS = ["period_end", "gnpa_pct", "nnpa_pct", "pcr_pct", "casa_pct", "cd_ratio_pct", "car_pct",
+                    "cet1_pct", "nim_pct", "credit_cost_pct", "cost_to_income_pct", "roa_pct", "roe_pct",
+                    "basis", "calc", "source", "source_url", "page", "quote", "as_of", "note"]
 REPORTED_LABELS = {"gnpa_pct": "Gross NPA", "nnpa_pct": "Net NPA", "pcr_pct": "Provision coverage",
-                   "casa_pct": "CASA ratio", "car_pct": "Capital adequacy", "cet1_pct": "CET1",
+                   "casa_pct": "CASA ratio", "cd_ratio_pct": "Credit-to-deposit (gross advances / deposits)",
+                   "car_pct": "Capital adequacy", "cet1_pct": "CET1",
                    "nim_pct": "NIM (as reported)", "credit_cost_pct": "Credit cost",
                    "cost_to_income_pct": "Cost to income", "roa_pct": "ROA (as reported)",
                    "roe_pct": "ROE (as reported)"}
+BASES = ("stated in bank filing", "calculated from bank filing", "press coverage (secondary)")
+RATIO_COLUMNS = [c for c in REPORTED_LABELS]
 RBI_MIN_CAR = 11.5            # 9% minimum + 2.5% capital conservation buffer, before any D-SIB surcharge
 BREAK_GROWTH = 0.30           # asset growth above this in a year suggests a merger or other structural break
 
@@ -69,15 +72,31 @@ def break_years(d: pd.DataFrame) -> list[int]:
 
 
 # -------------------------------------------------------------------- reported
-def load_reported(ticker: str, directory: Path | None = None) -> pd.DataFrame | None:
+def load_reported(ticker: str, directory: Path | None = None, inputs_dir: Path | None = None) -> pd.DataFrame | None:
+    """Saved disclosures (stated or from press) plus ratios calculated from the bank's own amounts."""
+    from . import bankdocs
     p = Path(directory or BANK_DIR) / f"{ticker.upper()}.csv"
-    if not p.exists():
+    frames = []
+    if p.exists():
+        r = pd.read_csv(p)
+        for c in REPORTED_COLUMNS:
+            if c not in r.columns:
+                r[c] = np.nan
+        if len(r):
+            frames.append(r[REPORTED_COLUMNS])
+    calc = bankdocs.calculated_rows(bankdocs.load_inputs(ticker, inputs_dir), REPORTED_COLUMNS)
+    if len(calc):
+        frames.append(calc)
+    if not frames:
         return None
-    r = pd.read_csv(p)
-    if r.empty:
-        return None
-    r["period_end"] = pd.to_datetime(r["period_end"])
-    return r.sort_values("period_end").reset_index(drop=True)
+    out = pd.concat(frames, ignore_index=True)
+    out["period_end"] = pd.to_datetime(out["period_end"])
+    return out.sort_values("period_end", kind="stable").reset_index(drop=True)
+
+
+def _in_quote(quote: str, value: float) -> bool:
+    q = str(quote).replace(",", "")
+    return any(t in q for t in {f"{value:g}", f"{value:.1f}", f"{value:.2f}"})
 
 
 def validate_reported(r: pd.DataFrame) -> list[str]:
@@ -93,10 +112,21 @@ def validate_reported(r: pd.DataFrame) -> list[str]:
             p.append(f"row {i}: needs a source and a link")
         if pd.isna(row["as_of"]):
             p.append(f"row {i}: needs an as_of date")
+        if row["basis"] not in BASES:
+            p.append(f"row {i}: basis must be one of {BASES}")
         for c in REPORTED_LABELS:
             v = row[c]
-            if pd.notna(v) and not (0 <= float(v) <= 100):
+            if pd.isna(v):
+                continue
+            if not (0 <= float(v) <= (200 if c == "cd_ratio_pct" else 100)):
                 p.append(f"row {i}: {c}={v} is not a plausible percentage")
+            if row["basis"] == "stated in bank filing":
+                if pd.isna(row["page"]) or pd.isna(row["quote"]):
+                    p.append(f"row {i}: a stated figure needs its page and quote")
+                elif not _in_quote(row["quote"], float(v)):
+                    p.append(f"row {i}: {c}={v} does not appear in its quote")
+            if row["basis"] == "calculated from bank filing" and (pd.isna(row["calc"]) or not str(row["calc"]).strip()):
+                p.append(f"row {i}: a calculated figure needs its calculation")
         if pd.notna(row["nnpa_pct"]) and pd.notna(row["gnpa_pct"]) and row["nnpa_pct"] > row["gnpa_pct"]:
             p.append(f"row {i}: net NPA is above gross NPA (labels may be swapped)")
     return p
@@ -159,6 +189,8 @@ def interpret_bank(d: pd.DataFrame, reported: pd.DataFrame | None, lookback: int
             out.append({"metric": key, "label": label, "direction": t["direction"], "tone": tone, "move": move,
                         "meaning": meaning, "check": check})
     if reported is not None and len(reported):
+        # figures for one period may sit on different rows (different documents): merge them by period
+        reported = reported.groupby("period_end", as_index=False).first()
         g = reported.dropna(subset=["gnpa_pct"])
         if len(g) >= 2:
             first, last = g.iloc[0], g.iloc[-1]

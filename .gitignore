@@ -4,3 +4,5 @@ __pycache__/
 .streamlit/secrets.toml
 data/guidance/raw/
 data/guidance/candidates/
+data/banks/raw/
+data/banks/candidates/

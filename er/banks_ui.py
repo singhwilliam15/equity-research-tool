@@ -92,10 +92,21 @@ def render(df: pd.DataFrame, info: dict, ticker: str, unit: str, SRC: str, repor
         if missing:
             st.caption("Not recorded yet (check the bank's results press release and investor presentation, then add "
                        "a sourced row): " + ", ".join(missing) + ".")
-        with st.expander("Sources for the saved disclosures"):
+        n_primary = int(reported["basis"].isin(["stated in bank filing", "calculated from bank filing"]).sum())
+        st.caption(f"{n_primary} of {len(reported)} saved figures come from the bank's own filings (stated, or "
+                   "calculated from amounts it states); the rest are secondary press coverage and are marked.")
+        with st.expander("Where each figure comes from"):
             for _, row in reported.iterrows():
-                st.markdown(f"- {row['period_end']:%b %Y}: {row['source']} ([link]({row['source_url']})), saved "
-                            f"{row['as_of']}. {row['note'] if isinstance(row['note'], str) else ''}")
+                vals = ", ".join(f"{lab} {row[c]:g}%" for c, lab in banks.REPORTED_LABELS.items() if pd.notna(row[c]))
+                st.markdown(f"**{row['period_end']:%b %Y}: {vals}**  \n"
+                            f"Basis: {row['basis']}. {row['source']} ([link]({row['source_url']})), dated {row['as_of']}"
+                            + (f", PDF page {row['page']}" if pd.notna(row["page"]) else "") + ".")
+                if isinstance(row["calc"], str) and row["calc"]:
+                    st.caption(f"Calculation: {row['calc']}.")
+                if isinstance(row["quote"], str) and row["quote"]:
+                    st.caption(f"Quote: \"{row['quote'][:420]}\"")
+                if isinstance(row["note"], str) and row["note"]:
+                    st.caption(row["note"])
 
     # ----------------------------------------------------------- interpretation
     st.subheader("4. What it may mean")

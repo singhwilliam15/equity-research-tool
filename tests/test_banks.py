@@ -115,7 +115,7 @@ def test_implied_coverage():
 def reported(**kw):
     row = {c: np.nan for c in banks.REPORTED_COLUMNS}
     row.update(period_end=pd.Timestamp("2026-03-31"), gnpa_pct=1.15, nnpa_pct=0.38, source="s",
-               source_url="https://x", as_of="2026-04-18", note="")
+               source_url="https://x", as_of="2026-04-18", note="", basis="press coverage (secondary)")
     row.update(kw)
     return pd.DataFrame([row])
 
