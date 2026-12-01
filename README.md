@@ -79,6 +79,25 @@ Adding a company (offline, needs `pip install -r requirements-dev.txt`):
 2. Read the candidates, then write keep/drop decisions and actuals in `data/guidance/review/<TICKER>.json` (see the L&T file).
 3. `python scripts/build_guidance.py <TICKER>` scores, validates and writes the shipped JSON. Then set `owner_checked` to true after your own check.
 
+## Macro link and reconciliation (Phase 5)
+
+The sixth tab connects the top-down and bottom-up views:
+1. **Sector map** (`data/sector_map.json`): curated hypotheses about which global and India factors move each of the ten sectors' revenue and costs, shown with the factor's latest dated reading from the Global and India tabs.
+2. **Historical link**: correlation of the stock's monthly returns with each factor's monthly change over up to five years, with and without the stock's link to the Nifty 50. Every row has a noise band; correlations inside it are labelled "indistinguishable from noise". It is a hint, not proof.
+3. **Top-down range**: nominal GDP growth (World Bank real growth + inflation, editable low/base/high) plus a sector gap you set.
+4. **Reconciliation note**: says whether your Valuation-tab base case sits inside, above or below the range, and what could justify that in this sector. It never makes a buy or sell call.
+
+## Hosting (free, Streamlit Community Cloud)
+
+1. Push this repo to GitHub (public).
+2. Go to https://share.streamlit.io, choose New app, pick the repo, branch `main`, main file `app.py`. No secrets are needed.
+3. Runtime dependencies are in `requirements.txt`; test and offline tooling (`pytest`, `pypdf`) are in `requirements-dev.txt` and are not needed to run the app.
+4. Theme and server settings are in `.streamlit/config.toml`.
+
+Keeping data fresh: run `python scripts/make_snapshots.py` (company fallbacks) and `python scripts/make_macro_snapshots.py` (macro fallbacks) now and then, and add the month's hand-entered rows to `data/snapshots/macro/macro.csv`.
+
+`python -m pytest` includes smoke tests that run the whole app with every network call switched off, for all ten showcase companies.
+
 ## Valuation notes
 
 - Enter price and shares in the same unit scale as the statements.
