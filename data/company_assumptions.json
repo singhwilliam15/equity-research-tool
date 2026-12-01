@@ -1,0 +1,9 @@
+{
+  "_about": "Per-company cost-of-equity inputs. The risk-free rate is NOT set here: it is one figure for every company (the India 10-year G-sec yield on the India tab). Beta and equity risk premium (ERP) are set per company. 'beta' left null means: use the beta calculated from five years of weekly returns against the Nifty 50. 'erp' left null means: use the market default below. Every company-specific entry needs a rationale and a source so the choice can be defended. Percentages are fractions (0.055 = 5.5%).",
+  "default_erp": {
+    "value": 0.055,
+    "as_of": "2026-12-01",
+    "source": "Placeholder market default (practitioner range for India is roughly 5-7%). Replace with the premium you can defend."
+  },
+  "companies": {}
+}

@@ -9,7 +9,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from . import metrics, valuation as v
+from . import assumptions, metrics, valuation as v
 
 MACRO_FILE = Path(__file__).resolve().parent.parent / "data" / "snapshots" / "macro" / "valuation_inputs.json"
 CASES = ["Bear", "Base", "Bull", "Management-guided"]
@@ -83,22 +83,35 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
 
     # ------------------------------------------------------------ discount rate
     st.subheader("1. Discount rate")
-    rfm, ermp = macro.get("india_10y_gsec_yield", {}), macro.get("equity_risk_premium", {})
+    rfm = macro.get("india_10y_gsec_yield", {})
+    ca = assumptions.for_company(ticker)                      # per-company beta / ERP from data/company_assumptions.json
     beta_calc = price_res.meta.get("beta", np.nan) if price_res is not None else np.nan
     beta_info = float(beta_calc) if pd.notna(beta_calc) else None
+    beta_default = ca["beta_override"] if ca["beta_override"] is not None else (beta_info if beta_info else 1.0)
     a, b, c, d = st.columns(4)
-    rf = a.number_input("India 10-year G-sec yield (%)", 0.0, 20.0, float(rfm.get("value", 0.07)) * 100, 0.05,
-                        key=f"{ticker}_rf") / 100
-    beta = b.number_input("Beta", 0.0, 3.0, float(beta_info) if beta_info else 1.0, 0.05, key=f"{ticker}_beta")
-    erp = c.number_input("Equity risk premium (%)", 0.0, 15.0, float(ermp.get("value", 0.055)) * 100, 0.25,
+    # the risk-free rate is one figure for every company, so it is shown but locked
+    rf = a.number_input("Risk-free: India 10-year G-sec (%), same for all", 0.0, 20.0,
+                        float(rfm.get("value", 0.07)) * 100, 0.05, key=f"{ticker}_rf", disabled=True) / 100
+    beta = b.number_input("Beta (this company)", 0.0, 3.0, float(beta_default), 0.05, key=f"{ticker}_beta")
+    erp = c.number_input("Equity risk premium (%) (this company)", 0.0, 15.0, ca["erp"] * 100, 0.25,
                          key=f"{ticker}_erp") / 100
     ke = v.discount_rate(rf, beta, erp)
     d.metric("Cost of equity", _pct(ke), help="Risk-free + beta x equity risk premium")
-    st.caption(f"Risk-free: {_pct(rfm.get('value', np.nan))} as of {rfm.get('as_of', 'n/a')}, {rfm.get('source', 'n/a')}. "
-               f"{(price_res.meta.get('beta_note', '') + ' Result ' + _num(beta_info, 2)) if beta_info else 'Beta not available, 1.0 assumed (edit it)'}. "
-               "Yahoo's own beta field is not used because it is often measured against a US index. "
-               f"ERP: {ermp.get('source', 'assumption')}. Cost of equity is used as the discount rate for "
-               "free cash flow to the firm, which is only a fair shortcut for companies with little debt.")
+    beta_basis = ("company assumption file" if ca["beta_override"] is not None else
+                  (price_res.meta.get("beta_note", "") + f" Result {_num(beta_info, 2)}; Blume-adjusted "
+                   f"{_num(assumptions.adjusted_beta(beta_info), 2)}.") if beta_info else
+                  "Beta could not be calculated, so 1.0 is a placeholder: set one for this company")
+    st.caption(f"Risk-free {_pct(rfm.get('value', np.nan))} as of {rfm.get('as_of', 'n/a')} ({rfm.get('source', 'n/a')}), "
+               f"fixed for every company. Beta: {beta_basis}. Yahoo's own beta field is not used because it is often "
+               f"measured against a US index. ERP: {ca['erp_basis']}"
+               + (f" ({ca['erp_source']})" if ca["erp_source"] else "")
+               + (f". Rationale: {ca['rationale']}" if ca["rationale"] else "")
+               + ". Beta and ERP are set per company in data/company_assumptions.json (each needs a rationale and source). "
+                 "Cost of equity is used as the discount rate for free cash flow to the firm, which is only a fair "
+                 "shortcut for companies with little debt.")
+    if ca["erp_basis"] == "market default":
+        st.info("The equity risk premium here is the market default, not a company-specific figure. Set one for "
+                f"{ticker} in data/company_assumptions.json with a rationale and source to make it company-specific.")
 
     # --------------------------------------------------------------- multiples
     st.subheader("2. Multiples: now, own history, peers")
