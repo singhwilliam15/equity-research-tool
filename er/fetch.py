@@ -139,8 +139,18 @@ def fetch_prices(ticker: str, currency: str | None = "INR") -> Fetched:
             splits = yf.Ticker(ticker).splits
         except Exception:
             splits = pd.Series(dtype=float)
+        beta, beta_note = float("nan"), "Beta is only calculated for Indian (INR) listings, against the Nifty 50."
+        if month == 3:
+            try:
+                from .valuation import beta_from_prices
+                nifty = yf.Ticker("^NSEI").history(period="5y", auto_adjust=False)["Close"]
+                beta = beta_from_prices(close[close.index >= close.index[-1] - pd.Timedelta(days=5 * 365)], nifty)
+                beta_note = "Beta: 5 years of weekly returns against the Nifty 50 (Yahoo Finance)."
+            except Exception as e:
+                beta_note = f"Beta could not be calculated ({e})."
         meta = {"daily": close, "fy": fy, "low_52w": float(last_year.min()), "high_52w": float(last_year.max()),
-                "split_factor": split_factors(splits, list(fy.index), month), "note": ""}
+                "split_factor": split_factors(splits, list(fy.index), month), "beta": beta,
+                "beta_note": beta_note, "note": ""}
         return Fetched(fy, date.today().isoformat(), "Yahoo Finance via yfinance (unadjusted closes)", False, meta)
     except Exception as e:
         return Fetched(None, date.today().isoformat(), "none", False,

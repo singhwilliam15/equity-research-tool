@@ -17,6 +17,21 @@ def discount_rate(risk_free: float, beta: float, erp: float) -> float:
     return risk_free + beta * erp
 
 
+def beta_from_prices(stock: pd.Series, index: pd.Series, min_obs: int = 52) -> float:
+    """Beta = covariance(stock, index) / variance(index), from weekly returns.
+
+    Returns NaN with fewer than `min_obs` overlapping weeks rather than a shaky number.
+    """
+    def weekly(s):
+        s = s.dropna().copy()
+        s.index = pd.DatetimeIndex(s.index).tz_localize(None).normalize()
+        return s.resample("W").last().pct_change()
+    r = pd.concat([weekly(stock), weekly(index)], axis=1, keys=["s", "i"]).dropna()
+    if len(r) < min_obs or r["i"].var() == 0:
+        return float("nan")
+    return float(r["s"].cov(r["i"]) / r["i"].var())
+
+
 # ---------------------------------------------------------------------- multiples
 def _pos(x):
     return x if pd.notna(x) and x > 0 else np.nan

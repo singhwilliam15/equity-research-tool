@@ -62,6 +62,16 @@ def test_implied_growth_round_trip_and_unreachable():
     assert np.isnan(v.implied_growth(1e12, 1000, sc, 50, 10))
 
 
+def test_beta_from_prices():
+    idx = pd.date_range("2024-01-05", periods=120, freq="W-FRI")
+    rng = np.random.default_rng(1)
+    r_idx = pd.Series(rng.normal(0.002, 0.02, len(idx)), index=idx)
+    index = 100 * (1 + r_idx).cumprod()
+    stock = 50 * (1 + 1.5 * r_idx).cumprod()          # exactly 1.5x the index's weekly return
+    assert v.beta_from_prices(stock, index) == pytest.approx(1.5, abs=1e-6)
+    assert np.isnan(v.beta_from_prices(stock.iloc[:20], index.iloc[:20]))   # too little history
+
+
 def test_current_multiples():
     mu = v.multiples(100, 10, frame())                      # market cap 1000, EV 1000+180-150 = 1030
     assert mu["eps"] == pytest.approx(16.5)
