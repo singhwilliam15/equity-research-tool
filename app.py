@@ -4,7 +4,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from er import data, fetch, interpret, metrics, scores, valuation_ui
+from er import data, fetch, interpret, macro, macro_ui, metrics, scores, valuation_ui
 from er.schema import COLUMNS, LABELS
 
 st.set_page_config(page_title="Equity Research Screener", layout="wide")
@@ -24,6 +24,11 @@ def prices(ticker: str, currency: str | None):
     return fetch.fetch_prices(ticker, currency)
 
 
+@st.cache_data(show_spinner="Fetching macro indicators...", ttl=1800)
+def macro_board():
+    return macro.load_board()
+
+
 def pct(x):
     return "n/a" if pd.isna(x) else f"{x:.1%}"
 
@@ -33,6 +38,7 @@ def num(x, d=1):
 
 
 TONE = {"good": "Usually good", "bad": "Usually a concern", "depends": "Depends"}
+board = macro_board()
 
 # ---------------- sidebar: data ----------------
 with st.sidebar:
@@ -65,8 +71,13 @@ if res is not None and res.meta.get("note"):
 
 df = data.merge_preferring_upload(live_df, up_df)
 if df is None or df.dropna(how="all").empty:
-    st.info("Enter a ticker (for example TCS.NS, LT.NS, TITAN.NS) or upload a file to start. "
-            "A sample file is in sample_data/.")
+    st.info("Enter a ticker (for example TCS.NS, LT.NS, TITAN.NS) or upload a file to analyse a company. "
+            "A sample file is in sample_data/. The Global and India tabs below work without one.")
+    t_glob, t_ind = st.tabs(["Global", "India"])
+    with t_glob:
+        macro_ui.render_global(board)
+    with t_ind:
+        macro_ui.render_india(board)
     st.stop()
 df = df.dropna(how="all")
 if up_df is not None:
@@ -88,11 +99,18 @@ else:
     default_shares = 0.0
 mcap_est = default_price * default_shares if default_price > 0 and default_shares > 0 else None
 
-tabs = st.tabs(["Overview", "Growth and margins", "Returns", "Cash and leverage", "Scores",
+tabs = st.tabs(["Global", "India", "Overview", "Growth and margins", "Returns", "Cash and leverage", "Scores",
                 "What it may mean", "Valuation", "Peers", "Data"])
 
-# ---------------- overview ----------------
+# ---------------- global and india (same for every company) ----------------
 with tabs[0]:
+    macro_ui.render_global(board)
+
+with tabs[1]:
+    macro_ui.render_india(board)
+
+# ---------------- overview ----------------
+with tabs[2]:
     st.subheader(name)
     st.caption(SRC)
     n_years = len(df)
@@ -117,7 +135,7 @@ with tabs[0]:
         st.warning(f"Only {n_years} years of data. Upload a longer history to see a full cycle.")
 
 # ---------------- growth and margins ----------------
-with tabs[1]:
+with tabs[3]:
     a, b = st.columns(2)
     fig = go.Figure()
     fig.add_bar(x=df.index, y=df["revenue"], name="Revenue")
@@ -135,7 +153,7 @@ with tabs[1]:
     st.caption(SRC + " Ask for each swing: was it volume, price, mix or cost?")
 
 # ---------------- returns ----------------
-with tabs[2]:
+with tabs[4]:
     a, b = st.columns(2)
     r = m[["roe", "roce", "roic"]].rename(columns={"roe": "ROE", "roce": "ROCE", "roic": "ROIC"})
     fig = px.line(r, markers=True, title="ROE, ROCE and ROIC")
@@ -159,7 +177,7 @@ with tabs[2]:
                "If ROE rises only because the equity multiplier rises, the firm is using more debt.")
 
 # ---------------- cash and leverage ----------------
-with tabs[3]:
+with tabs[5]:
     a, b = st.columns(2)
     fig = go.Figure()
     fig.add_bar(x=df.index, y=df["cfo"], name="Cash from operations")
@@ -188,7 +206,7 @@ with tabs[3]:
                "profit into cash over a full cycle; a widening gap needs an explanation.")
 
 # ---------------- scores ----------------
-with tabs[4]:
+with tabs[6]:
     sc = scores.all_scores(df, market_cap=mcap_est, sector=sector)
     st.caption(SRC + " These are screens that raise questions. None of them proves anything.")
     p_, z_, b_, s_ = sc["piotroski"], sc["altman"], sc["beneish"], sc["sloan"]
@@ -219,7 +237,7 @@ with tabs[4]:
     st.write(s_["reading"] + ". Formula: (net income - CFO) / average total assets.")
 
 # ---------------- interpretation ----------------
-with tabs[5]:
+with tabs[7]:
     st.caption(SRC + " Rule-based hypotheses, not verdicts: each line says what the trend may mean "
                "and what to check next.")
     look = st.slider("Compare latest year with N years earlier", 1, 5, 3)
@@ -233,13 +251,13 @@ with tabs[5]:
             st.markdown(f"**Check:** {it['check']}")
 
 # ---------------- valuation ----------------
-with tabs[6]:
+with tabs[8]:
     price_res = prices(ticker, info.get("currency")) if ticker and live_df is not None and not res.is_fallback else None
     valuation_ui.render(df, m, info, ticker or "upload", unit, source, SRC, default_price, default_shares,
-                        price_res, company)
+                        price_res, company, board["in_gsec10"])
 
 # ---------------- peers ----------------
-with tabs[7]:
+with tabs[9]:
     st.markdown("Compare latest-year metrics across companies, calculated the same way for each.")
     default_peers = "TCS.NS, INFY.NS, WIPRO.NS"
     peers = [p.strip().upper() for p in st.text_input("Tickers, comma separated", default_peers).split(",") if p.strip()]
@@ -266,7 +284,7 @@ with tabs[7]:
                        "Compare each company with the best performer and the median, not with its own past alone.")
 
 # ---------------- data ----------------
-with tabs[8]:
+with tabs[10]:
     st.markdown(f"The numbers the app is using. {SRC} Check them against the company's filings before relying on them.")
     st.dataframe(df.rename(columns=LABELS), width="stretch")
     st.download_button("Download as CSV", df.reset_index().rename(columns={"index": "year"}).to_csv(index=False),

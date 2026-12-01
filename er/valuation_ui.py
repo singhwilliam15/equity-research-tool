@@ -51,8 +51,14 @@ def football_figure(rows: list[dict], price: float) -> go.Figure:
 
 
 def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str, source: str, SRC: str,
-           default_price: float, default_shares: float, price_res, load_company) -> None:
+           default_price: float, default_shares: float, price_res, load_company, rf_reading=None) -> None:
     macro = _load_macro()
+    if rf_reading is not None and rf_reading.status != "missing" and pd.notna(rf_reading.latest):
+        # live (or saved) India 10-year yield from the macro board beats the hand-dated file
+        macro["india_10y_gsec_yield"] = {
+            "value": rf_reading.latest / 100,
+            "as_of": rf_reading.latest_date.strftime("%Y-%m-%d"),
+            "source": rf_reading.source + f" ({rf_reading.status})"}
     st.markdown(f"Price in Rs, shares in crore, statements in {unit}. Price and shares are prefilled from "
                 f"{source} where available. Every assumption below is editable and is a starting point, "
                 "not a forecast.")
@@ -90,7 +96,7 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
     ke = v.discount_rate(rf, beta, erp)
     d.metric("Cost of equity", _pct(ke), help="Risk-free + beta x equity risk premium")
     st.caption(f"Risk-free: {_pct(rfm.get('value', np.nan))} as of {rfm.get('as_of', 'n/a')}, {rfm.get('source', 'n/a')}. "
-               f"Beta: {(price_res.meta.get('beta_note', '') + ' Result ' + _num(beta_info, 2)) if beta_info else 'not available, 1.0 assumed (edit it)'}. "
+               f"{(price_res.meta.get('beta_note', '') + ' Result ' + _num(beta_info, 2)) if beta_info else 'Beta not available, 1.0 assumed (edit it)'}. "
                "Yahoo's own beta field is not used because it is often measured against a US index. "
                f"ERP: {ermp.get('source', 'assumption')}. Cost of equity is used as the discount rate for "
                "free cash flow to the firm, which is only a fair shortcut for companies with little debt.")
