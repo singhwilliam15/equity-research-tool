@@ -1,0 +1,163 @@
+{
+  "_about": "Curated starting hypotheses about which global and India factors tend to move each sector's revenue and costs. This is analyst judgment, not data: each line says what may happen and why, and should be tested against the company's own filings. 'effect' is what a RISE in the factor tends to do to the company: '+' helps, '-' hurts, 'mixed' depends. Factor keys match er/macro.py indicators. Edit freely.",
+  "sectors": {
+    "Finance": {
+      "example": "HDFC Bank",
+      "revenue": [
+        {"factor": "in_credit", "effect": "+", "why": "Faster bank credit growth means more loans on the book earning interest."},
+        {"factor": "in_gdp", "effect": "+", "why": "Higher growth lifts loan demand and fee income."},
+        {"factor": "in_repo", "effect": "mixed", "why": "Higher policy rates can widen yields but slow loan demand and raise credit stress."},
+        {"factor": "in_gsec10", "effect": "mixed", "why": "Rising bond yields lift new lending rates but mark down the treasury portfolio."},
+        {"factor": "in_nifty", "effect": "+", "why": "Market levels support distribution, wealth and fee income."}
+      ],
+      "cost": [
+        {"factor": "in_repo", "effect": "-", "why": "Deposit costs tend to follow policy rates, usually with a lag."},
+        {"factor": "in_gdp", "effect": "+", "why": "Weak growth raises credit costs; strong growth lowers them."}
+      ],
+      "above_justified_by": ["Loan growth running ahead of nominal GDP (deepening or share gains)", "A merger or acquisition adding balance sheet", "Faster growth in fee businesses"],
+      "below_justified_by": ["Deposit growth lagging loan growth, limiting lending", "Regulatory limits on growth in some segments", "Margin compression from competition for deposits"]
+    },
+    "Producer Manufacturing": {
+      "example": "Larsen & Toubro",
+      "revenue": [
+        {"factor": "in_gdp", "effect": "+", "why": "Capex cycles and order books follow overall growth."},
+        {"factor": "in_iip", "effect": "+", "why": "Industrial output signals demand for capital goods and projects."},
+        {"factor": "in_pmi_mfg", "effect": "+", "why": "A stronger manufacturing PMI points to private capex and orders."},
+        {"factor": "in_core8", "effect": "+", "why": "Core industries track infrastructure and industrial activity."},
+        {"factor": "brent", "effect": "mixed", "why": "High oil can raise Middle East project spending but hurts input costs and clients' budgets elsewhere."}
+      ],
+      "cost": [
+        {"factor": "steel", "effect": "-", "why": "Steel is a major project input; contract price variation clauses decide how much is passed on."},
+        {"factor": "copper", "effect": "-", "why": "Copper feeds cables and electrical equipment."},
+        {"factor": "in_repo", "effect": "-", "why": "Higher rates raise working-capital financing costs."}
+      ],
+      "above_justified_by": ["A large order backlog converting faster than usual", "Strong international orders", "Government capex running ahead of GDP"],
+      "below_justified_by": ["Project delays or pending clearances", "Customer payment delays", "Order inflow weaker than the revenue pipeline needs"]
+    },
+    "Non-Energy Minerals": {
+      "example": "Tata Steel",
+      "revenue": [
+        {"factor": "in_core8", "effect": "+", "why": "Steel and cement are part of the core industries index and move with construction and infrastructure."},
+        {"factor": "in_pmi_mfg", "effect": "+", "why": "Manufacturing activity drives steel demand."},
+        {"factor": "steel", "effect": "+", "why": "Steel prices set realisations (the series here is a US proxy, so treat it as a rough guide)."},
+        {"factor": "in_gdp", "effect": "+", "why": "Steel demand is closely tied to construction and capex."},
+        {"factor": "world_gdp", "effect": "+", "why": "Overseas operations and exports depend on global demand."}
+      ],
+      "cost": [
+        {"factor": "brent", "effect": "-", "why": "Energy and freight costs follow oil."},
+        {"factor": "in_usdinr", "effect": "mixed", "why": "A weaker rupee raises imported coking-coal costs but helps export realisations."}
+      ],
+      "above_justified_by": ["New capacity coming on stream", "Higher steel prices sustained", "Acquisitions"],
+      "below_justified_by": ["Import competition and cheap exports into India", "Price falls", "Demand weakness in Europe"]
+    },
+    "Technology Services": {
+      "example": "TCS",
+      "revenue": [
+        {"factor": "us_gdp", "effect": "+", "why": "North America is the largest market; client budgets follow US growth."},
+        {"factor": "world_gdp", "effect": "+", "why": "Global growth supports discretionary technology spending."},
+        {"factor": "in_usdinr", "effect": "+", "why": "A weaker rupee lifts rupee revenue from dollar contracts."},
+        {"factor": "fed_rate", "effect": "mixed", "why": "High rates can delay client projects; falling rates tend to release spending."},
+        {"factor": "vix", "effect": "-", "why": "Risk-off periods often bring deferred decisions and slower deal closures."}
+      ],
+      "cost": [
+        {"factor": "in_cpi", "effect": "-", "why": "Wage inflation in India raises the main cost, employee expense."},
+        {"factor": "in_usdinr", "effect": "+", "why": "A weaker rupee lowers the dollar cost of an INR cost base."}
+      ],
+      "above_justified_by": ["Large deal wins converting to revenue", "Acquisitions", "Gains from new service lines such as AI work"],
+      "below_justified_by": ["Client budget cuts or discretionary deferrals", "Pricing pressure", "Currency moves against the company"]
+    },
+    "Consumer Durables": {
+      "example": "Titan",
+      "revenue": [
+        {"factor": "in_gdp", "effect": "+", "why": "Discretionary purchases follow income growth."},
+        {"factor": "in_gst", "effect": "+", "why": "GST collections are a rough read of consumption."},
+        {"factor": "in_nifty", "effect": "+", "why": "Wealth effects support higher-ticket purchases."},
+        {"factor": "in_rural", "effect": "+", "why": "Rural income supports jewellery and watch demand (no free series exists; add a dated reading)."},
+        {"factor": "in_repo", "effect": "-", "why": "Higher rates raise consumer credit costs."}
+      ],
+      "cost": [
+        {"factor": "in_usdinr", "effect": "-", "why": "Gold and diamonds are priced in dollars; gold price itself is the key driver and is not tracked here."}
+      ],
+      "above_justified_by": ["Store expansion", "Share gains from the unorganised sector", "Higher gold prices lifting ticket size"],
+      "below_justified_by": ["Gold price spikes cutting volumes", "A high base from festive or wedding timing", "Weak discretionary demand"]
+    },
+    "Health Technology": {
+      "example": "Sun Pharma",
+      "revenue": [
+        {"factor": "in_usdinr", "effect": "+", "why": "A meaningful share of revenue is in dollars (US generics and specialty), so a weaker rupee lifts rupee revenue."},
+        {"factor": "in_gdp", "effect": "+", "why": "Domestic formulations grow with incomes and insurance penetration."},
+        {"factor": "us_gdp", "effect": "mixed", "why": "Drug demand is not very cyclical; US pricing and approvals matter more than US growth."},
+        {"factor": "in_cpi", "effect": "mixed", "why": "Price-controlled drugs are linked to wholesale prices, so inflation passes through only partly."}
+      ],
+      "cost": [
+        {"factor": "in_usdinr", "effect": "mixed", "why": "Imported active ingredients cost more when the rupee weakens."},
+        {"factor": "brent", "effect": "-", "why": "Solvents and freight follow oil prices."}
+      ],
+      "above_justified_by": ["New product launches, especially specialty drugs", "Fewer US price erosion headwinds", "Acquisitions"],
+      "below_justified_by": ["US generic price erosion", "Regulatory actions at plants", "Patent expiries on key products"]
+    },
+    "Energy Minerals": {
+      "example": "Reliance Industries",
+      "revenue": [
+        {"factor": "brent", "effect": "+", "why": "Crude price sets the value of refined products and upstream output; margins depend on refining spreads, not price alone."},
+        {"factor": "in_petrol", "effect": "+", "why": "Domestic fuel demand drives refining and retail volumes (no free series yet; add a dated reading)."},
+        {"factor": "in_gdp", "effect": "+", "why": "Retail and telecom segments grow with consumption."},
+        {"factor": "world_gdp", "effect": "+", "why": "Export refining demand follows global growth."}
+      ],
+      "cost": [
+        {"factor": "brent", "effect": "-", "why": "Crude is the main raw material for refining."},
+        {"factor": "in_usdinr", "effect": "-", "why": "Crude is bought in dollars."},
+        {"factor": "in_repo", "effect": "-", "why": "Large capex programmes are sensitive to funding costs."}
+      ],
+      "above_justified_by": ["New capacity or businesses reaching scale", "Higher refining spreads", "Tariff increases in consumer businesses"],
+      "below_justified_by": ["Weak refining spreads", "Oil price falls cutting revenue even when volumes hold", "Delays in new projects"]
+    },
+    "Consumer Non-Durables": {
+      "example": "Britannia",
+      "revenue": [
+        {"factor": "in_rural", "effect": "+", "why": "Rural demand is a large volume driver (no free series exists; add a dated reading)."},
+        {"factor": "in_gdp", "effect": "+", "why": "Packaged food volumes grow with incomes."},
+        {"factor": "in_cpi", "effect": "mixed", "why": "Price increases lift value growth but can cut volumes."},
+        {"factor": "in_gst", "effect": "+", "why": "GST collections are a rough read of consumption."}
+      ],
+      "cost": [
+        {"factor": "in_cpi", "effect": "-", "why": "Food and input inflation (wheat, edible oil, sugar) squeezes margins unless priced through."},
+        {"factor": "brent", "effect": "-", "why": "Packaging and freight follow oil."},
+        {"factor": "in_usdinr", "effect": "-", "why": "Some inputs, such as edible oils, are imported."}
+      ],
+      "above_justified_by": ["Distribution expansion", "New product categories", "Price increases that stick"],
+      "below_justified_by": ["Volume weakness from price hikes", "Rural slowdown", "Competition from regional brands"]
+    },
+    "Process Industries": {
+      "example": "Asian Paints",
+      "revenue": [
+        {"factor": "in_gdp", "effect": "+", "why": "Paint demand follows housing and repaint cycles."},
+        {"factor": "in_rural", "effect": "+", "why": "Rural housing supports volumes (no free series exists; add a dated reading)."},
+        {"factor": "in_pmi_mfg", "effect": "+", "why": "Industrial and protective coatings follow manufacturing."},
+        {"factor": "in_repo", "effect": "-", "why": "Higher rates dampen housing demand."},
+        {"factor": "in_cpi", "effect": "mixed", "why": "Price increases lift value growth but can slow volumes."}
+      ],
+      "cost": [
+        {"factor": "brent", "effect": "-", "why": "Crude derivatives are key raw materials, usually with a lag of a few months."},
+        {"factor": "in_usdinr", "effect": "-", "why": "Imported raw materials such as titanium dioxide cost more when the rupee weakens."}
+      ],
+      "above_justified_by": ["Growth in adjacent categories such as home décor", "Price increases that stick", "International expansion"],
+      "below_justified_by": ["Rising competition from new entrants", "Raw material cost inflation not fully priced through", "Weak housing demand"]
+    },
+    "Utilities": {
+      "example": "NTPC",
+      "revenue": [
+        {"factor": "in_power", "effect": "+", "why": "Electricity demand sets generation volumes (no free series yet; add a dated reading)."},
+        {"factor": "in_core8", "effect": "+", "why": "Electricity is part of the core industries index."},
+        {"factor": "in_gdp", "effect": "+", "why": "Power demand rises with industrial and household activity."},
+        {"factor": "in_iip", "effect": "+", "why": "Industrial output drives commercial and industrial consumption."}
+      ],
+      "cost": [
+        {"factor": "in_usdinr", "effect": "-", "why": "Imported coal and equipment cost more when the rupee weakens, though much cost is passed through."},
+        {"factor": "in_gsec10", "effect": "-", "why": "Higher yields raise financing costs; regulated returns adjust only with a lag."}
+      ],
+      "above_justified_by": ["New capacity commissioned (regulated returns follow the asset base)", "Renewable additions", "Higher plant availability"],
+      "below_justified_by": ["Project delays", "Fuel supply constraints", "Regulatory changes to tariffs or returns"]
+    }
+  }
+}
