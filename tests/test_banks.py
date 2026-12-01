@@ -102,7 +102,7 @@ def test_starting_roe_prefers_reported_over_derived():
 def test_shipped_hdfc_has_reported_roe_and_roa_with_links():
     r = banks.load_reported("HDFCBANK.NS")
     assert banks.latest_reported(r, "roe_pct") == pytest.approx(0.1429)
-    assert banks.latest_reported(r, "roa_pct") == pytest.approx(0.019)
+    assert banks.latest_reported(r, "roa_pct") == pytest.approx(0.0194)                  # annual report p460
     assert r.loc[r["roe_pct"].notna(), "source_url"].str.startswith("http").all()
 
 

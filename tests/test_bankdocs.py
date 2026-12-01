@@ -68,7 +68,7 @@ def test_cost_to_income_and_credit_cost_from_amounts():
     df = inputs([dict(period_end="2026-03-31", item="opex", value=40, quote="q"),
                  dict(period_end="2026-03-31", item="nii", value=100, quote="q"),
                  dict(period_end="2026-03-31", item="other_income", value=60, quote="q"),
-                 dict(period_end="2026-03-31", item="provisions", value=8, quote="q"),
+                 dict(period_end="2026-03-31", item="loan_loss_provisions", value=8, quote="q"),
                  dict(period_end="2026-03-31", item="avg_advances", value=2000, quote="q")])
     out = bankdocs.calculated_rows(df, banks.REPORTED_COLUMNS)
     assert out["cost_to_income_pct"].dropna().iloc[0] == pytest.approx(25.0)           # 40 / (100 + 60)
@@ -98,15 +98,61 @@ def test_shipped_inputs_validate_and_give_the_expected_ratios():
 def test_every_stated_figure_is_in_its_quote_and_has_a_page():
     r = banks.load_reported("HDFCBANK.NS")
     stated = r[r["basis"] == "stated in bank filing"]
-    assert len(stated) >= 5 and banks.validate_reported(r) == []
-    got = {(row["period_end"].strftime("%Y-%m-%d"), c): row[c] for _, row in stated.iterrows() for c in banks.REPORTED_LABELS if pd.notna(row[c])}
-    assert got[("2026-03-31", "car_pct")] == 19.7 and got[("2026-03-31", "gnpa_pct")] == 1.15
-    assert got[("2026-03-31", "roa_pct")] == 1.9 and got[("2026-03-31", "cost_to_income_pct")] == 39.5
-    assert got[("2025-03-31", "cost_to_income_pct")] == 40.5
+    assert len(stated) >= 8 and banks.validate_reported(r) == []
+    got = {(row["period_end"].strftime("%Y-%m-%d"), c): [] for _, row in stated.iterrows() for c in banks.REPORTED_LABELS if pd.notna(row[c])}
+    for _, row in stated.iterrows():
+        for c in banks.REPORTED_LABELS:
+            if pd.notna(row[c]):
+                got[(row["period_end"].strftime("%Y-%m-%d"), c)].append(row[c])
+    # annual report 2025-26 (standalone): Basel III table p403, asset quality table p425, business ratios p460
+    assert got[("2026-03-31", "car_pct")] == [19.71] and got[("2026-03-31", "cet1_pct")] == [17.28]
+    assert got[("2026-03-31", "gnpa_pct")] == [1.15] and got[("2026-03-31", "nnpa_pct")] == [0.38]
+    assert got[("2026-03-31", "pcr_pct")] == [67.21] and got[("2026-03-31", "nim_pct")] == [3.5]
+    assert got[("2026-03-31", "roa_pct")] == [1.94] and got[("2026-03-31", "roe_pct")] == [14.29]
+    assert got[("2026-03-31", "casa_pct")] == [34.1]
+    assert sorted(got[("2026-03-31", "cost_to_income_pct")]) == [38.0, 39.5]       # reported (annual report) and core (call)
+    assert got[("2025-03-31", "gnpa_pct")] == [1.33] and got[("2025-03-31", "car_pct")] == [19.55]
     assert stated["page"].notna().all() and stated["source_url"].str.startswith("http").all()
 
 
-def test_press_rows_are_marked_secondary():
+def test_primary_rows_come_first_within_a_period():
+    r = banks.load_reported("HDFCBANK.NS")
+    merged = r.groupby("period_end").first()
+    assert merged.loc["2026-03-31", "cost_to_income_pct"] == 38.0                      # annual report ahead of the call's core figure
+    assert merged.loc["2026-03-31", "roa_pct"] == 1.94
+
+
+def test_press_rows_are_marked_secondary_and_only_where_no_filing_covers_them():
     r = banks.load_reported("HDFCBANK.NS")
     sec = r[r["basis"] == "press coverage (secondary)"]
-    assert len(sec) >= 4 and sec["note"].str.contains("verify", case=False).all()
+    assert len(sec) >= 3 and sec["note"].str.contains("verify", case=False).all()
+    assert set(sec["period_end"].dt.strftime("%Y-%m-%d")) == {"2025-09-30", "2026-06-30", "2026-09-30"}
+
+
+def test_credit_cost_is_calculated_on_average_advances():
+    # loan-loss provisions 11,404.74 / average of advances 2,937,166 and 2,619,609 (= 2,778,387.5) = 0.4105%
+    r = banks.load_reported("HDFCBANK.NS")
+    row = r[(r["basis"] == "calculated from bank filing") & r["credit_cost_pct"].notna()].iloc[0]
+    assert row["credit_cost_pct"] == pytest.approx(11404.74 / 2778387.5 * 100, abs=0.006)
+    assert "average of 2,937,166 and 2,619,609" in row["calc"]
+
+
+def test_average_balance_needs_the_prior_year_and_the_same_unit():
+    one = inputs([dict(period_end="2026-03-31", item="advances", value=200, quote="q"),
+                  dict(period_end="2026-03-31", item="loan_loss_provisions", value=2, quote="q")])
+    assert bankdocs.calculated_rows(one, banks.REPORTED_COLUMNS).empty                  # no prior year, so no average
+    two = inputs([dict(period_end="2026-03-31", item="advances", value=200, quote="q"),
+                  dict(period_end="2025-03-31", item="advances", value=100, quote="q"),
+                  dict(period_end="2026-03-31", item="loan_loss_provisions", value=3, quote="q")])
+    out = bankdocs.calculated_rows(two, banks.REPORTED_COLUMNS)
+    assert out["credit_cost_pct"].dropna().iloc[0] == pytest.approx(2.0)                # 3 / ((200 + 100) / 2)
+    mixed = inputs([dict(period_end="2026-03-31", item="advances", value=200, quote="q"),
+                    dict(period_end="2025-03-31", item="advances", value=100, quote="q", unit="Rs crore"),
+                    dict(period_end="2026-03-31", item="loan_loss_provisions", value=3, quote="q")])
+    assert bankdocs.calculated_rows(mixed, banks.REPORTED_COLUMNS).empty
+
+
+def test_find_snippet():
+    pages = ["Intro. Total 19.71% 19.55% Leverage Ratio 10.99%.", "other"]
+    assert bankdocs.find_snippet(pages, "Total 19.71%", "Leverage Ratio") == (1, "Total 19.71% 19.55% Leverage Ratio")
+    assert bankdocs.find_snippet(pages, "missing", "x") is None

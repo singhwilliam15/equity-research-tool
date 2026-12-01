@@ -53,6 +53,18 @@ def find_sentence(pages: list[str], anchor: str) -> tuple[int, str] | None:
     return None
 
 
+def find_snippet(pages: list[str], start: str, end: str) -> tuple[int, str] | None:
+    """Text from `start` through `end` on the first page that has both (for table rows that are not sentences)."""
+    for i, page in enumerate(pages, start=1):
+        t = _norm(page)
+        a = t.find(start)
+        if a >= 0:
+            b = t.find(end, a)
+            if b >= 0:
+                return i, t[a: b + len(end)]
+    return None
+
+
 def candidates(pages: list[str], source: str, source_url: str, period_end: str) -> list[dict]:
     """Ratio statements in a document: one candidate per metric keyword with the percentages that follow it.
 
@@ -87,10 +99,14 @@ CALC = {
     "gnpa_pct": ("gnpa_amount", "gross_advances"),
     "nnpa_pct": ("nnpa_amount", "net_advances"),
     "pcr_pct": ("npa_provisions", "gnpa_amount"),
-    "credit_cost_pct": ("provisions", "avg_advances"),
+    "credit_cost_pct": ("loan_loss_provisions", "avg_advances"),
     "nim_pct": ("nii", "avg_interest_earning_assets"),
     "cost_to_income_pct": ("opex", "total_income"),
 }
+
+
+# derived balances: an average needs the same item a year earlier
+AVERAGED = {"avg_advances": "advances", "avg_interest_earning_assets": "interest_earning_assets"}
 
 
 def ratio_pct(numerator: float, denominator: float) -> float:
@@ -140,6 +156,22 @@ def calculated_rows(inputs: pd.DataFrame | None, reported_columns: list[str]) ->
         for it in vals.index.unique():
             sub = vals.loc[[it]] if not isinstance(vals.loc[it], pd.Series) else vals.loc[[it]]
             items[it] = sub.iloc[-1]
+        # average balances: opening = the same item about a year earlier in the inputs
+        for avg, base in AVERAGED.items():
+            if avg in items or base not in items:
+                continue
+            prev = inputs[(inputs["item"] == base) & ((period - inputs["period_end"]).dt.days.between(355, 375))]
+            if prev.empty:
+                continue
+            cur, old = items[base], prev.iloc[-1]
+            if cur["unit"] != old["unit"]:
+                continue
+            a = cur.copy()
+            a["value"] = (cur["value"] + old["value"]) / 2
+            a["_desc"] = f"{base} average of {cur['value']:,.0f} and {old['value']:,.0f}"
+            a["page"] = f"{cur['page']}, {old['page']}"
+            a["quote"] = f"{cur['quote']} | {old['quote']}"
+            items[avg] = a
         if "total_income" not in items and "nii" in items and "other_income" in items:
             a, b = items["nii"], items["other_income"]
             if a["unit"] == b["unit"]:
@@ -154,7 +186,7 @@ def calculated_rows(inputs: pd.DataFrame | None, reported_columns: list[str]) ->
                 row = {c: float("nan") for c in reported_columns}
                 row.update({
                     "period_end": period, metric: round(val, 2), "basis": "calculated from bank filing",
-                    "calc": f"{n} {a['value']:,.0f} / {dn} {b['value']:,.0f} {a['unit']}",
+                    "calc": f"{a.get('_desc', n)} {a['value']:,.0f} / {b.get('_desc', dn)} {b['value']:,.0f} {a['unit']}",
                     "source": a["source"] if a["source"] == b["source"] else f"{a['source']}; {b['source']}",
                     "source_url": a["source_url"], "page": str(a["page"]) if a["page"] == b["page"] else f"{a['page']}, {b['page']}",
                     "quote": a["quote"] if a["quote"] == b["quote"] else f"{a['quote']} | {b['quote']}",
