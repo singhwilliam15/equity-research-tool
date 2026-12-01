@@ -79,6 +79,16 @@ Adding a company (offline, needs `pip install -r requirements-dev.txt`):
 2. Read the candidates, then write keep/drop decisions and actuals in `data/guidance/review/<TICKER>.json` (see the L&T file).
 3. `python scripts/build_guidance.py <TICKER>` scores, validates and writes the shipped JSON. Then set `owner_checked` to true after your own check.
 
+## Bank view
+
+Banks and other lenders (detected from Yahoo's sector label) get a **Bank view** tab and a price-to-book valuation instead of the industrial ratios and the free-cash-flow DCF.
+
+- **Derived from statements** (`er/banks.py`, labelled proxies): NII and its growth, NIM proxy (NII / average loans + investments), yield and cost-of-funds proxies, non-interest share of revenue, cost-to-income proxy, ROA, ROE, loan and asset growth, leverage. Yahoo does not carry deposits, provisions or interest-earning assets, so credit cost, CASA and similar are not derived.
+- **Reported by the bank** (`data/snapshots/banks/<ticker>.csv`, written by `scripts/write_bank_disclosures.py`): gross and net NPA, capital adequacy, CASA, NIM, credit cost, reported ROA and ROE, each row with a source link and date. Only values that could be corroborated are saved; the rest are blank and listed on screen as "not recorded".
+- **Structural breaks:** a year with asset growth above 30% (for example HDFC Bank's July 2023 merger) is flagged and trends start after it.
+- **Valuation:** justified P/B = (ROE - g) / (cost of equity - g) with bear/base/bull ROE (base starts from the reported ROE if saved), what ROE the current price implies, a ROE x cost-of-equity grid and a football field.
+- **Peers:** bank tickers are compared on bank measures.
+
 ## Macro link and reconciliation (Phase 5)
 
 The sixth tab connects the top-down and bottom-up views:
