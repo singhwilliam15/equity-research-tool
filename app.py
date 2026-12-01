@@ -4,14 +4,49 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from er import data, fetch, guidance, interpret, macro, macro_ui, metrics, quality, quality_ui, scores, valuation_ui
+from contextlib import contextmanager
+
+from er import (data, fetch, guidance, interpret, macro, macro_ui, metrics, quality, quality_ui, reconcile,
+                reconcile_ui, scores, valuation_ui)
 from er.schema import COLUMNS, LABELS
 
 st.set_page_config(page_title="Equity Research Screener", layout="wide")
 st.title("Equity Research Screener")
-st.caption("Any listed company: growth, margins, returns, cash, leverage, quality scores, valuation and peers. "
-           "No upload or login needed. Live data comes from Yahoo Finance; if it fails the app shows the "
-           "saved snapshot and says so. Upload a file only to correct data or go back further than ~4 years.")
+st.caption("Any listed company, top-down and bottom-up: the world and India, then growth, margins, returns, cash, "
+           "quality, valuation and how the two views reconcile. Free public data, no upload or login needed. "
+           "If a live source fails the app shows the saved copy and says so.")
+with st.expander("New here? How to use this in 30 seconds", expanded=False):
+    st.markdown(
+        "1. **Pick a company** in the left sidebar (ten are ready to go, or type any NSE ticker such as `DMART.NS`).\n"
+        "2. **Read left to right.** *Global* and *India* set the backdrop. *Overview* to *What it may mean* cover the "
+        "business, *Quality and management* checks earnings quality and what management promised, *Valuation* builds "
+        "bear, base and bull values, and *Macro link and reconciliation* compares your growth assumption with a "
+        "top-down range.\n"
+        "3. **Every number shows its source and date.** Orange or yellow notes mean data is saved, stale or missing: "
+        "that is shown on purpose, never hidden.\n"
+        "4. **Change the assumptions.** Growth, margins and discount rates in *Valuation* are starting points, not forecasts.\n\n"
+        "Interpretations are hypotheses (\"possible meaning\", \"check\"), not verdicts, and nothing here is a buy or sell call.")
+
+
+@contextmanager
+def guard(label: str):
+    """Show a plain message instead of a traceback if one section fails; other tabs keep working."""
+    try:
+        yield
+    except Exception as e:  # Streamlit's own stop/rerun signals are BaseExceptions and pass through
+        st.warning(f"The {label} section could not be drawn for this company. The data behind it may be missing "
+                   "or in an unexpected shape. The other tabs still work.")
+        with st.expander("Technical detail"):
+            st.code(f"{type(e).__name__}: {str(e)[:400]}")
+
+
+@st.cache_data(show_spinner=False, ttl=3600)
+def wb_series(provider: str, code: str, country: str):
+    """One World Bank series for the reconciliation tab, or None if it cannot be loaded."""
+    try:
+        return fetch.fetch_macro_series(provider, code, country).data
+    except Exception:
+        return None
 
 
 @st.cache_data(show_spinner="Fetching financials...", ttl=3600)
@@ -46,7 +81,13 @@ with st.sidebar:
     mode = st.radio("Source", ["Live ticker", "Upload file", "Both (upload wins)"], index=0)
     ticker, res, up_df = "", None, None
     if mode != "Upload file":
-        ticker = st.text_input("Ticker (NSE form, e.g. TCS.NS)", "TCS.NS").strip().upper()
+        names = {f"{n} ({t})": t for t, (n, _) in reconcile.SHOWCASE.items()}
+        choice = st.selectbox("Company", list(names) + ["Other: type a ticker"], index=3,
+                              help="Ten showcase companies work offline too, using saved snapshots.")
+        if choice.startswith("Other"):
+            ticker = st.text_input("Ticker in NSE form, e.g. DMART.NS", "").strip().upper()
+        else:
+            ticker = names[choice]
         if ticker:
             res = company(ticker)
     if mode != "Live ticker":
@@ -74,9 +115,9 @@ if df is None or df.dropna(how="all").empty:
     st.info("Enter a ticker (for example TCS.NS, LT.NS, TITAN.NS) or upload a file to analyse a company. "
             "A sample file is in sample_data/. The Global and India tabs below work without one.")
     t_glob, t_ind = st.tabs(["Global", "India"])
-    with t_glob:
+    with t_glob, guard("Global"):
         macro_ui.render_global(board)
-    with t_ind:
+    with t_ind, guard("India"):
         macro_ui.render_india(board)
     st.stop()
 df = df.dropna(how="all")
@@ -99,18 +140,20 @@ else:
     default_shares = 0.0
 mcap_est = default_price * default_shares if default_price > 0 and default_shares > 0 else None
 
+price_res = prices(ticker, info.get("currency")) if ticker and live_df is not None and not res.is_fallback else None
+
 tabs = st.tabs(["Global", "India", "Overview", "Growth and margins", "Returns", "Cash and leverage", "Scores",
-                "What it may mean", "Quality and management", "Valuation", "Peers", "Data"])
+                "What it may mean", "Quality and management", "Valuation", "Macro link and reconciliation", "Peers", "Data"])
 
 # ---------------- global and india (same for every company) ----------------
-with tabs[0]:
+with tabs[0], guard('Global'):
     macro_ui.render_global(board)
 
-with tabs[1]:
+with tabs[1], guard('India'):
     macro_ui.render_india(board)
 
 # ---------------- overview ----------------
-with tabs[2]:
+with tabs[2], guard('Overview'):
     st.subheader(name)
     st.caption(SRC)
     n_years = len(df)
@@ -135,7 +178,7 @@ with tabs[2]:
         st.warning(f"Only {n_years} years of data. Upload a longer history to see a full cycle.")
 
 # ---------------- growth and margins ----------------
-with tabs[3]:
+with tabs[3], guard('Growth and margins'):
     a, b = st.columns(2)
     fig = go.Figure()
     fig.add_bar(x=df.index, y=df["revenue"], name="Revenue")
@@ -153,7 +196,7 @@ with tabs[3]:
     st.caption(SRC + " Ask for each swing: was it volume, price, mix or cost?")
 
 # ---------------- returns ----------------
-with tabs[4]:
+with tabs[4], guard('Returns'):
     a, b = st.columns(2)
     r = m[["roe", "roce", "roic"]].rename(columns={"roe": "ROE", "roce": "ROCE", "roic": "ROIC"})
     fig = px.line(r, markers=True, title="ROE, ROCE and ROIC")
@@ -177,7 +220,7 @@ with tabs[4]:
                "If ROE rises only because the equity multiplier rises, the firm is using more debt.")
 
 # ---------------- cash and leverage ----------------
-with tabs[5]:
+with tabs[5], guard('Cash and leverage'):
     a, b = st.columns(2)
     fig = go.Figure()
     fig.add_bar(x=df.index, y=df["cfo"], name="Cash from operations")
@@ -206,7 +249,7 @@ with tabs[5]:
                "profit into cash over a full cycle; a widening gap needs an explanation.")
 
 # ---------------- scores ----------------
-with tabs[6]:
+with tabs[6], guard('Scores'):
     sc = scores.all_scores(df, market_cap=mcap_est, sector=sector)
     st.caption(SRC + " These are screens that raise questions. None of them proves anything.")
     p_, z_, b_, s_ = sc["piotroski"], sc["altman"], sc["beneish"], sc["sloan"]
@@ -237,7 +280,7 @@ with tabs[6]:
     st.write(s_["reading"] + ". Formula: (net income - CFO) / average total assets.")
 
 # ---------------- interpretation ----------------
-with tabs[7]:
+with tabs[7], guard('What it may mean'):
     st.caption(SRC + " Rule-based hypotheses, not verdicts: each line says what the trend may mean "
                "and what to check next.")
     look = st.slider("Compare latest year with N years earlier", 1, 5, 3)
@@ -251,19 +294,22 @@ with tabs[7]:
             st.markdown(f"**Check:** {it['check']}")
 
 # ---------------- quality and management ----------------
-with tabs[8]:
+with tabs[8], guard('Quality and management'):
     quality_ui.render(df, m, info, ticker or "upload", unit, SRC, guidance.load_guidance(ticker) if ticker else None,
                       quality.load_items(ticker) if ticker else [],
                       quality.load_shareholding(ticker) if ticker else None)
 
 # ---------------- valuation ----------------
-with tabs[9]:
-    price_res = prices(ticker, info.get("currency")) if ticker and live_df is not None and not res.is_fallback else None
+with tabs[9], guard('Valuation'):
     valuation_ui.render(df, m, info, ticker or "upload", unit, source, SRC, default_price, default_shares,
                         price_res, company, board["in_gsec10"])
 
+# ---------------- macro link and reconciliation ----------------
+with tabs[10], guard('Macro link and reconciliation'):
+    reconcile_ui.render(ticker or "upload", name, df, m, info, board, price_res, wb_series, SRC)
+
 # ---------------- peers ----------------
-with tabs[10]:
+with tabs[11], guard('Peers'):
     st.markdown("Compare latest-year metrics across companies, calculated the same way for each.")
     default_peers = "TCS.NS, INFY.NS, WIPRO.NS"
     peers = [p.strip().upper() for p in st.text_input("Tickers, comma separated", default_peers).split(",") if p.strip()]
@@ -290,7 +336,7 @@ with tabs[10]:
                        "Compare each company with the best performer and the median, not with its own past alone.")
 
 # ---------------- data ----------------
-with tabs[11]:
+with tabs[12], guard('Data'):
     st.markdown(f"The numbers the app is using. {SRC} Check them against the company's filings before relying on them.")
     st.dataframe(df.rename(columns=LABELS), width="stretch")
     st.download_button("Download as CSV", df.reset_index().rename(columns={"index": "year"}).to_csv(index=False),
@@ -299,5 +345,17 @@ with tabs[11]:
     st.dataframe(m, width="stretch")
 
 st.divider()
+with st.expander("About, data sources and limits"):
+    st.markdown(
+        "**What this is:** a free equity research screener built as a learning project, covering top-down "
+        "(world, India, sector) and bottom-up (company) analysis, with every number tied to a source and a date.\n\n"
+        "**Sources:** company financials and prices from Yahoo Finance (via yfinance); GDP and external data from the "
+        "World Bank; rates and reserves from FRED; Indian releases (IIP, CPI, GST and similar) and geopolitical flags "
+        "are hand-entered with links in the repository; guidance records come from official earnings-call transcripts.\n\n"
+        "**Limits:** Yahoo gives about four years of statements and can mislabel lines for Indian companies. Banks and "
+        "NBFCs need a different framework that is not built yet. Several Indian monthly indicators have no free "
+        "automated feed and show \"No data yet\" until they are added. Guidance coverage is a first batch only. "
+        "Scores, correlations and sector maps are screens that raise questions, not answers. Always check numbers "
+        "against the company's filings.")
 st.caption("Educational analysis only. Not investment advice, and not a recommendation to buy or sell any "
            "security. Data from free public sources can be incomplete or wrong: verify against company filings.")
