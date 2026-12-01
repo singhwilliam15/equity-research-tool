@@ -120,6 +120,59 @@ def split_factors(splits: pd.Series, years: list[int], fy_end_month: int) -> pd.
     return pd.Series(out, dtype=float)
 
 
+# ----------------------------------------------------------------- macro series
+HEADERS = {"User-Agent": "Mozilla/5.0 (equity-research-app; educational use)"}
+
+
+def parse_worldbank(payload) -> pd.Series:
+    """World Bank API JSON -> Series indexed by 31 Dec of each year. Empty years are dropped."""
+    rows = payload[1] if isinstance(payload, list) and len(payload) > 1 and payload[1] else []
+    s = {pd.Timestamp(f"{r['date']}-12-31"): float(r["value"]) for r in rows if r.get("value") is not None}
+    return pd.Series(s, dtype=float).sort_index()
+
+
+def parse_fred(text: str) -> pd.Series:
+    """FRED fredgraph.csv text -> Series. FRED marks missing days with '.', which are dropped."""
+    from io import StringIO
+    raw = pd.read_csv(StringIO(text))
+    if raw.shape[1] < 2:
+        raise ValueError("unexpected FRED response")
+    s = pd.Series(pd.to_numeric(raw.iloc[:, 1], errors="coerce").values,
+                  index=pd.to_datetime(raw.iloc[:, 0]), dtype=float)
+    return s.dropna().sort_index()
+
+
+def fetch_macro_series(provider: str, code: str, country: str | None = None, timeout: int = 15) -> Fetched:
+    """One macro time series. Raises RuntimeError with a plain message on any failure.
+
+    provider: "worldbank" (country + indicator code), "fred" (series id) or "yahoo" (symbol).
+    """
+    import requests
+    try:
+        if provider == "worldbank":
+            url = f"https://api.worldbank.org/v2/country/{country}/indicator/{code}?format=json&per_page=60"
+            r = requests.get(url, headers=HEADERS, timeout=timeout)
+            r.raise_for_status()
+            s, src = parse_worldbank(r.json()), f"World Bank Open Data, {code} ({country})"
+        elif provider == "fred":
+            url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={code}&cosd=2016-01-01"
+            r = requests.get(url, headers=HEADERS, timeout=timeout)
+            r.raise_for_status()
+            s, src = parse_fred(r.text), f"FRED (St. Louis Fed), series {code}"
+        elif provider == "yahoo":
+            import yfinance as yf
+            s = yf.Ticker(code).history(period="6y", auto_adjust=False)["Close"].dropna()
+            s.index = pd.DatetimeIndex(s.index).tz_localize(None).normalize()
+            src = f"Yahoo Finance, symbol {code}"
+        else:
+            raise ValueError(f"unknown provider {provider}")
+    except Exception as e:
+        raise RuntimeError(f"{provider} {code}: {e}") from e
+    if s.empty:
+        raise RuntimeError(f"{provider} {code}: no data returned")
+    return Fetched(s, date.today().isoformat(), src, False, {"url": ""})
+
+
 def fetch_prices(ticker: str, currency: str | None = "INR") -> Fetched:
     """Daily closes plus fiscal-year-end prices. data=None (with a note) if Yahoo has nothing.
 
