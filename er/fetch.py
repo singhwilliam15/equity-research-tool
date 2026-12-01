@@ -87,3 +87,63 @@ def fetch_company(ticker: str) -> Fetched:
         return Fetched(None, date.today().isoformat(), "none", False,
                        {"info": {}, "unit": "", "note": f"Could not get data for {ticker}: {e}. "
                         "No saved snapshot exists for this ticker. Try the NSE form (e.g. TCS.NS) or upload a file."})
+
+
+def fiscal_year_prices(daily_close: pd.Series, fy_end_month: int) -> pd.Series:
+    """Last close on or before each fiscal year end, indexed by the year the fiscal year ends in.
+
+    Indian companies end in March (fiscal 2026 = year to 31 Mar 2026), others in December.
+    """
+    s = daily_close.dropna().copy()
+    s.index = pd.DatetimeIndex(s.index).tz_localize(None)
+    out = {}
+    for y in sorted({d.year for d in s.index}):
+        end = pd.Timestamp(year=y, month=fy_end_month, day=1) + pd.offsets.MonthEnd(0)
+        window = s[s.index <= end]
+        if len(window) and window.index[-1] > end - pd.Timedelta(days=10):  # must be a real year-end quote
+            out[y] = float(window.iloc[-1])
+    return pd.Series(out, dtype=float)
+
+
+def split_factors(splits: pd.Series, years: list[int], fy_end_month: int) -> pd.Series:
+    """Product of split/bonus ratios that happened after each fiscal year end.
+
+    Yahoo closes are split-adjusted but old balance-sheet share counts are not, so shares x this factor
+    puts them on the same footing as the adjusted price.
+    """
+    out = {}
+    idx = pd.DatetimeIndex(splits.index).tz_localize(None) if len(splits) else pd.DatetimeIndex([])
+    for y in years:
+        end = pd.Timestamp(year=y, month=fy_end_month, day=1) + pd.offsets.MonthEnd(0)
+        later = splits[idx > end] if len(splits) else splits
+        out[y] = float(later.prod()) if len(later) else 1.0
+    return pd.Series(out, dtype=float)
+
+
+def fetch_prices(ticker: str, currency: str | None = "INR") -> Fetched:
+    """Daily closes plus fiscal-year-end prices. data=None (with a note) if Yahoo has nothing.
+
+    meta: {"daily": Series, "fy": Series, "low_52w": float, "high_52w": float, "note": str}
+    """
+    ticker = ticker.strip().upper()
+    try:
+        import yfinance as yf
+        hist = yf.Ticker(ticker).history(period="max", auto_adjust=False)
+        close = hist["Close"].dropna()
+        if close.empty:
+            raise RuntimeError("no price history returned")
+        month = 3 if (currency or "").upper() == "INR" else 12
+        fy = fiscal_year_prices(close, month)
+        last_year = close[close.index >= close.index[-1] - pd.Timedelta(days=365)]
+        try:
+            splits = yf.Ticker(ticker).splits
+        except Exception:
+            splits = pd.Series(dtype=float)
+        meta = {"daily": close, "fy": fy, "low_52w": float(last_year.min()), "high_52w": float(last_year.max()),
+                "split_factor": split_factors(splits, list(fy.index), month), "note": ""}
+        return Fetched(fy, date.today().isoformat(), "Yahoo Finance via yfinance (unadjusted closes)", False, meta)
+    except Exception as e:
+        return Fetched(None, date.today().isoformat(), "none", False,
+                       {"daily": None, "fy": None, "low_52w": float("nan"), "high_52w": float("nan"),
+                        "note": f"Price history unavailable ({e}). Historical-multiple and 52-week "
+                                "ranges are left out rather than estimated."})
