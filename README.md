@@ -42,6 +42,17 @@ The "What it may mean" tab (`er/interpret.py`) turns ratio trends into hypothese
 
 The red-flag list is a prompt for questions, not a verdict.
 
+## Valuation (Phase 2)
+
+The Valuation tab has five parts, each showing its source and date:
+1. **Discount rate** = India 10-year G-sec yield + beta x equity risk premium, all editable. The yield is a dated reading stored in `data/snapshots/macro/valuation_inputs.json` (Phase 3 will fetch it live). Beta is calculated from 5 years of weekly returns against the Nifty 50, not taken from Yahoo's beta field.
+2. **Multiples**: P/E, P/B, P/S, EV/EBITDA, EV/Sales, EV/EBIT now, against the company's own year-end history (split-adjusted) and optional peers.
+3. **Scenario DCF**: bear, base, bull and a management-guided case, each with its own growth, margin, capex, depreciation, working capital, discount rate and terminal growth, plus a discount-rate x terminal-growth grid. Starting values come from fixed rules on the company's own history and are meant to be overwritten. The guided case needs a cited source before it appears on the football field.
+4. **Reverse view**: the revenue growth the current price needs, holding the base-case drivers fixed.
+5. **Football field**: value range per method against the current price.
+
+Banks and NBFCs get a warning: a free-cash-flow DCF does not apply to lenders.
+
 ## Valuation notes
 
 - Enter price and shares in the same unit scale as the statements.
