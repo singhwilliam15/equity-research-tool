@@ -4,7 +4,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from er import data, fetch, interpret, metrics, scores, valuation
+from er import data, fetch, interpret, metrics, scores, valuation_ui
 from er.schema import COLUMNS, LABELS
 
 st.set_page_config(page_title="Equity Research Screener", layout="wide")
@@ -17,6 +17,11 @@ st.caption("Any listed company: growth, margins, returns, cash, leverage, qualit
 @st.cache_data(show_spinner="Fetching financials...", ttl=3600)
 def company(ticker: str):
     return fetch.fetch_company(ticker)
+
+
+@st.cache_data(show_spinner="Fetching price history...", ttl=3600)
+def prices(ticker: str, currency: str | None):
+    return fetch.fetch_prices(ticker, currency)
 
 
 def pct(x):
@@ -229,45 +234,9 @@ with tabs[5]:
 
 # ---------------- valuation ----------------
 with tabs[6]:
-    st.markdown(f"Price in Rs, shares in crore, statements in {unit}. Price and shares are prefilled from "
-                f"{source} where available.")
-    c1, c2 = st.columns(2)
-    price = c1.number_input("Share price", min_value=0.0, value=default_price, format="%.2f")
-    shares = c2.number_input("Shares outstanding", min_value=0.0, value=default_shares, format="%.4f")
-    if price > 0 and shares > 0:
-        mu = valuation.multiples(price, shares, df)
-        c = st.columns(5)
-        c[0].metric("PE (latest year)", num(mu["pe"]))
-        c[1].metric("EV / EBITDA", num(mu["ev_ebitda"]))
-        c[2].metric("Price to book", num(mu["price_to_book"], 2))
-        c[3].metric("EPS", num(mu["eps"], 2))
-        c[4].metric("FCF yield", pct(metrics.fcf_yield(m["fcf"].iloc[-1], mu["market_cap"])))
-        st.markdown("**Simple two-stage DCF** (free cash flow, your assumptions)")
-        last = df.iloc[-1]
-        base_default = float(m["fcf"].iloc[-1]) if pd.notna(m["fcf"].iloc[-1]) else 0.0
-        c = st.columns(5)
-        base = c[0].number_input("Base free cash flow", value=base_default)
-        gr = c[1].slider("Growth, stage 1 (%)", 0.0, 30.0, 10.0, 0.5) / 100
-        yrs = c[2].slider("Stage 1 years", 3, 15, 8)
-        tg = c[3].slider("Terminal growth (%)", 0.0, 7.0, 4.0, 0.25) / 100
-        dr = c[4].slider("Discount rate (%)", 6.0, 18.0, 12.0, 0.25) / 100
-        nd = (last["debt"] if pd.notna(last["debt"]) else 0) - (last["cash"] if pd.notna(last["cash"]) else 0)
-        try:
-            val = valuation.dcf_per_share(base, gr, yrs, tg, dr, nd, shares)
-            up = val / price - 1
-            st.metric("DCF value per share", num(val, 2), f"{up:+.0%} vs price")
-            rates = [dr - 0.02, dr - 0.01, dr, dr + 0.01, dr + 0.02]
-            tgs = [max(tg - 0.01, 0), tg, tg + 0.01]
-            sens = valuation.sensitivity(base, gr, yrs, nd, shares, rates, tgs)
-            st.markdown("Value per share by discount rate (rows) and terminal growth (columns)")
-            st.dataframe(sens.style.format("{:,.1f}"), width="stretch")
-            st.caption(SRC + " Most of a DCF value usually sits in the terminal value. "
-                       "If small changes swing the answer a lot, the answer is weak. Bear/base/bull cases and the "
-                       "football field come in the next phase.")
-        except ValueError as e:
-            st.error(str(e))
-    else:
-        st.info("Enter a price and share count to see multiples and the DCF.")
+    price_res = prices(ticker, info.get("currency")) if ticker and live_df is not None and not res.is_fallback else None
+    valuation_ui.render(df, m, info, ticker or "upload", unit, source, SRC, default_price, default_shares,
+                        price_res, company)
 
 # ---------------- peers ----------------
 with tabs[7]:

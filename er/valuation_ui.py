@@ -1,0 +1,240 @@
+"""Streamlit rendering for the Valuation tab. All numbers come from er.valuation (tested)."""
+from __future__ import annotations
+import json
+from dataclasses import replace
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
+import streamlit as st
+
+from . import metrics, valuation as v
+
+MACRO_FILE = Path(__file__).resolve().parent.parent / "data" / "snapshots" / "macro" / "valuation_inputs.json"
+CASES = ["Bear", "Base", "Bull", "Management-guided"]
+
+
+def _load_macro() -> dict:
+    try:
+        return json.loads(MACRO_FILE.read_text(encoding="utf8"))
+    except Exception:
+        return {}
+
+
+def _pct(x):
+    return "n/a" if pd.isna(x) else f"{x:.1%}"
+
+
+def _num(x, d=1):
+    return "n/a" if pd.isna(x) else f"{x:,.{d}f}"
+
+
+def _pin(label, value, key, step=0.5, lo=-50.0, hi=100.0, help=None):
+    """Percent input stored as a fraction."""
+    return st.number_input(label, min_value=float(lo), max_value=float(hi), value=round(float(value) * 100, 2),
+                           step=float(step), key=key, help=help) / 100
+
+
+def football_figure(rows: list[dict], price: float) -> go.Figure:
+    rows = rows[::-1]
+    fig = go.Figure()
+    fig.add_bar(y=[r["method"] for r in rows], x=[r["high"] - r["low"] for r in rows],
+                base=[r["low"] for r in rows], orientation="h", marker_color="#4C78A8",
+                customdata=[[r["low"], r["high"], r["basis"]] for r in rows],
+                hovertemplate="%{y}<br>%{customdata[0]:,.0f} to %{customdata[1]:,.0f}<br>%{customdata[2]}<extra></extra>")
+    fig.add_vline(x=price, line_dash="dash", line_color="#E45756",
+                  annotation_text=f"Price {price:,.0f}", annotation_position="top")
+    fig.update_layout(title="Football field: value per share by method", xaxis_title="Value per share (Rs)",
+                      showlegend=False, height=120 + 55 * len(rows), margin=dict(l=10, r=10, t=60, b=40))
+    return fig
+
+
+def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str, source: str, SRC: str,
+           default_price: float, default_shares: float, price_res, load_company) -> None:
+    macro = _load_macro()
+    st.markdown(f"Price in Rs, shares in crore, statements in {unit}. Price and shares are prefilled from "
+                f"{source} where available. Every assumption below is editable and is a starting point, "
+                "not a forecast.")
+    c1, c2 = st.columns(2)
+    price = c1.number_input("Share price", min_value=0.0, value=default_price, format="%.2f", key=f"{ticker}_price")
+    shares = c2.number_input("Shares outstanding", min_value=0.0, value=default_shares, format="%.4f",
+                             key=f"{ticker}_shares")
+    if not (price > 0 and shares > 0):
+        st.info("Enter a price and share count to see multiples, the DCF and the football field.")
+        return
+    from .scores import is_financial
+    if is_financial(info.get("sector")):
+        st.warning("This looks like a bank, NBFC or insurer. A free-cash-flow DCF is not meaningful for lenders, "
+                   "because debt is their raw material and 'capex' and 'working capital' do not carry the usual "
+                   "meaning. Read the multiples (especially P/B against ROE) and treat the DCF and football "
+                   "field below as not applicable. A bank-specific valuation is planned.")
+    last = df.iloc[-1]
+    net_debt = (last["debt"] if pd.notna(last["debt"]) else 0.0) - (last["cash"] if pd.notna(last["cash"]) else 0.0)
+    base_rev = last["revenue"]
+    if pd.isna(base_rev) or base_rev <= 0:
+        st.warning("Latest-year revenue is missing, so the scenario DCF cannot run.")
+        return
+
+    # ------------------------------------------------------------ discount rate
+    st.subheader("1. Discount rate")
+    rfm, ermp = macro.get("india_10y_gsec_yield", {}), macro.get("equity_risk_premium", {})
+    beta_calc = price_res.meta.get("beta", np.nan) if price_res is not None else np.nan
+    beta_info = float(beta_calc) if pd.notna(beta_calc) else None
+    a, b, c, d = st.columns(4)
+    rf = a.number_input("India 10-year G-sec yield (%)", 0.0, 20.0, float(rfm.get("value", 0.07)) * 100, 0.05,
+                        key=f"{ticker}_rf") / 100
+    beta = b.number_input("Beta", 0.0, 3.0, float(beta_info) if beta_info else 1.0, 0.05, key=f"{ticker}_beta")
+    erp = c.number_input("Equity risk premium (%)", 0.0, 15.0, float(ermp.get("value", 0.055)) * 100, 0.25,
+                         key=f"{ticker}_erp") / 100
+    ke = v.discount_rate(rf, beta, erp)
+    d.metric("Cost of equity", _pct(ke), help="Risk-free + beta x equity risk premium")
+    st.caption(f"Risk-free: {_pct(rfm.get('value', np.nan))} as of {rfm.get('as_of', 'n/a')}, {rfm.get('source', 'n/a')}. "
+               f"Beta: {(price_res.meta.get('beta_note', '') + ' Result ' + _num(beta_info, 2)) if beta_info else 'not available, 1.0 assumed (edit it)'}. "
+               "Yahoo's own beta field is not used because it is often measured against a US index. "
+               f"ERP: {ermp.get('source', 'assumption')}. Cost of equity is used as the discount rate for "
+               "free cash flow to the firm, which is only a fair shortcut for companies with little debt.")
+
+    # --------------------------------------------------------------- multiples
+    st.subheader("2. Multiples: now, own history, peers")
+    mu = v.multiples(price, shares, df)
+    prices = price_res.meta["fy"] if price_res is not None and price_res.data is not None else None
+    hist = (v.historical_multiples(df, prices, price_res.meta.get("split_factor"))
+            if prices is not None else pd.DataFrame(columns=v.MULTIPLE_KEYS))
+    peers_txt = st.text_input("Peer tickers for multiples (comma separated)", "", key=f"{ticker}_peers",
+                              help="Example: INFY.NS, WIPRO.NS. Peers' multiples use their latest statements and Yahoo price.")
+    peer_rows = {}
+    for p in [x.strip().upper() for x in peers_txt.split(",") if x.strip()]:
+        r_ = load_company(p)
+        pinfo = r_.meta.get("info", {})
+        pp = pinfo.get("currentPrice") or pinfo.get("regularMarketPrice")
+        sh = (pinfo.get("sharesOutstanding") or 0) / r_.meta.get("divisor", 1e7) if r_.data is not None else 0
+        if r_.data is None or not pp or not sh:
+            st.warning(f"{p}: price or share count not available, so it is left out of the peer multiples.")
+            continue
+        peer_rows[p] = {k: v.multiples(pp, sh, r_.data.dropna(how="all"))[k] for k in v.MULTIPLE_KEYS}
+    peers_df = pd.DataFrame(peer_rows).T if peer_rows else None
+    tbl = {}
+    for k in v.MULTIPLE_KEYS:
+        row = {"Now": mu[k]}
+        if k in hist.columns and hist[k].notna().any():
+            row.update({"Own median": hist[k].median(), "Own low": hist[k].min(), "Own high": hist[k].max(),
+                        "Years": int(hist[k].notna().sum())})
+        if peers_df is not None:
+            row["Peer median"] = peers_df[k].median()
+        tbl[v.MULTIPLE_LABELS[k]] = row
+    st.dataframe(pd.DataFrame(tbl).T.style.format("{:,.2f}", na_rep="n/a"), width="stretch")
+    pr_src = price_res.source if price_res is not None else "none"
+    st.caption(f"{SRC} Prices: {pr_src}, as of {price_res.as_of if price_res is not None else 'n/a'}; "
+               "historical multiples use the price at each fiscal year end (split-adjusted) and that year's "
+               "share count. Only years with both are shown. "
+               + (price_res.meta.get("note", "") if price_res is not None else ""))
+    fy_cap = metrics.fcf_yield(m["fcf"].iloc[-1], mu["market_cap"])
+    st.write(f"EPS {_num(mu['eps'], 2)} | FCF yield {_pct(fy_cap)} | Market cap {_num(mu['market_cap'], 0)} {unit}")
+
+    # ------------------------------------------------------------ scenario DCF
+    st.subheader("3. Scenario DCF: bear, base, bull and management-guided")
+    defaults = v.starting_scenarios(df, m, ke, 0.04)
+    st.caption("Starting points come from fixed rules on the company's own history (see the Data tab): base = "
+               "historical revenue CAGR (capped at 20%) and latest EBIT margin; bear = half the growth and a 2-point "
+               "lower margin; bull = 1.25x the growth and a 2-point higher margin. Overwrite them with your view.")
+    years = st.slider("Stage 1 length (years)", 3, 15, 10, key=f"{ticker}_years")
+    cols = st.columns(4)
+    scs = {}
+    for col, case in zip(cols, CASES):
+        d0 = defaults[case]
+        with col:
+            st.markdown(f"**{case}**")
+            k = f"{ticker}_{case}"
+            scs[case] = v.Scenario(
+                case,
+                growth=_pin("Revenue growth (%)", d0.growth, k + "_g", 0.5, -20, 40),
+                ebit_margin=_pin("EBIT margin (%)", d0.ebit_margin, k + "_m", 0.5, -20, 80),
+                tax=_pin("Tax rate (%)", d0.tax, k + "_t", 0.5, 0, 45),
+                dep_pct=_pin("Depreciation (% rev)", d0.dep_pct, k + "_d", 0.25, 0, 30),
+                capex_pct=_pin("Capex (% rev)", d0.capex_pct, k + "_c", 0.25, 0, 40),
+                nwc_pct=_pin("Working capital (% of extra rev)", d0.nwc_pct, k + "_w", 1.0, -20, 80),
+                discount=_pin("Discount rate (%)", d0.discount, k + "_r", 0.25, 1, 30),
+                terminal_growth=_pin("Terminal growth (%)", d0.terminal_growth, k + "_tg", 0.25, 0, 8),
+                years=years)
+    guide_src = st.text_input("Source for the management-guided case (link, document, date, quote)", "",
+                              key=f"{ticker}_guide_src",
+                              help="Paste where the guidance came from. The guidance tracker (Phase 4) will fill this automatically.")
+    if not guide_src.strip():
+        st.caption("Management-guided case: no source entered yet. It starts as a copy of the base case. "
+                   "Enter the company's stated growth, margin and capex above and cite where they said it.")
+
+    results, values = {}, {}
+    for case, sc in scs.items():
+        try:
+            out = v.scenario_value(base_rev, sc, net_debt, shares)
+            results[case] = out
+            values[case] = out["per_share"]
+        except ValueError as e:
+            st.error(f"{case}: {e}")
+    if results:
+        summ = pd.DataFrame({case: {"Value per share (Rs)": r["per_share"],
+                                    "vs price": r["per_share"] / price - 1,
+                                    "Enterprise value": r["ev"],
+                                    "Terminal value share of EV": r["terminal_share"]}
+                             for case, r in results.items()})
+        st.dataframe(summ.style.format({c: "{:,.1f}" for c in summ.columns}, na_rep="n/a")
+                     .format("{:+.0%}", subset=pd.IndexSlice["vs price", :])
+                     .format("{:.0%}", subset=pd.IndexSlice["Terminal value share of EV", :]), width="stretch")
+        high_tv = [c for c, r in results.items() if r["terminal_share"] > 0.75]
+        if high_tv:
+            st.warning("More than 75% of the value sits in the terminal value for: " + ", ".join(high_tv) +
+                       ". Small changes in discount rate or terminal growth will swing these a lot.")
+        st.caption(f"Base year revenue {_num(base_rev, 0)} {unit}, net debt {_num(net_debt, 0)} {unit} "
+                   f"(latest year, {source}). Free cash flow = NOPAT + depreciation - capex - change in working capital.")
+        pick = st.selectbox("Sensitivity grid for", list(results), index=1, key=f"{ticker}_pick")
+        sc = scs[pick]
+        rates = [sc.discount + d for d in (-0.02, -0.01, 0, 0.01, 0.02)]
+        tgs = [max(sc.terminal_growth - 0.01, 0), sc.terminal_growth, sc.terminal_growth + 0.01]
+        grid = v.scenario_grid(base_rev, sc, net_debt, shares, rates, tgs)
+        st.markdown("Value per share: discount rate (rows) x terminal growth (columns)")
+        st.dataframe(grid.style.format("{:,.1f}", na_rep="n/a"), width="stretch")
+        with st.expander("Projected cash flows for " + pick):
+            fl = results[pick]["flows"][["revenue", "nopat", "fcff"]]
+            st.dataframe(fl.style.format("{:,.0f}"), width="stretch")
+
+    # ------------------------------------------------------------- reverse view
+    st.subheader("4. What does the price assume?")
+    if "Base" in scs:
+        g_imp = v.implied_growth(price, base_rev, scs["Base"], net_debt, shares)
+        hist_g = metrics.cagr(df["revenue"])
+        if pd.isna(g_imp):
+            st.write("No revenue growth between -20% and 60% a year reaches the current price with the base-case "
+                     "margin, capex and discount rate. Either those drivers or the price need a closer look.")
+        else:
+            st.write(f"With the base-case margin ({_pct(scs['Base'].ebit_margin)}), capex and discount rate "
+                     f"({_pct(scs['Base'].discount)}), the price of {price:,.2f} needs revenue to grow about "
+                     f"**{_pct(g_imp)} a year for {years} years**. History: {_pct(hist_g)} a year over "
+                     f"{len(df)} years of data. Possible meaning: the market expects "
+                     f"{'faster' if g_imp > (hist_g if pd.notna(hist_g) else 0) else 'slower'} growth than the past, "
+                     "or a different margin or discount rate than assumed here. Check which.")
+
+    # ---------------------------------------------------------------- football
+    st.subheader("5. Football field")
+    rows = v.football_rows(
+        values, grid_for_guided(scs, base_rev, net_debt, shares, guide_src), last, shares,
+        hist if len(hist) else None, peers_df,
+        price_res.meta.get("low_52w", np.nan) if price_res is not None else np.nan,
+        price_res.meta.get("high_52w", np.nan) if price_res is not None else np.nan)
+    if rows:
+        st.plotly_chart(football_figure(rows, price), width="stretch")
+        st.caption(f"{SRC} Prices: {pr_src}. Each bar is a range, not a target. Hover for how each range is built. "
+                   "Where bars disagree, the assumptions behind them are what to investigate. "
+                   "Analysis for study only, not a recommendation.")
+    else:
+        st.info("Not enough data to draw the football field.")
+
+
+def grid_for_guided(scs, base_rev, net_debt, shares, guide_src):
+    """Management-guided bar only appears once a source is cited; no source, no bar."""
+    if not (guide_src or "").strip() or "Management-guided" not in scs:
+        return None
+    sc = scs["Management-guided"]
+    rates = [sc.discount + d for d in (-0.01, 0, 0.01)]
+    tgs = [max(sc.terminal_growth - 0.005, 0), sc.terminal_growth, sc.terminal_growth + 0.005]
+    return v.scenario_grid(base_rev, sc, net_debt, shares, rates, tgs)
