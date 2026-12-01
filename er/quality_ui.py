@@ -108,12 +108,23 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
     # -------------------------------------------------------- guidance tracker
     st.subheader("6. Guidance tracker")
     if not guidance_doc:
-        st.info("No reviewed guidance records for this company yet. The first batch covers L&T (LT.NS). "
+        st.info("No reviewed guidance records for this company yet. The first batch covers L&T (LT.NS) and TCS (TCS.NS). "
                 "Records are extracted offline from official transcripts and checked by hand before they ship; "
                 "see the README for how to add a company.")
         return
     recs = guidance_doc["records"]
     meta = guidance_doc["meta"]
+    pol = meta.get("policy")
+    if not recs:
+        if pol:
+            st.info(pol["finding"])
+            st.markdown(f"> {pol['statement']}")
+            st.caption(f"{pol['source']}, PDF page {pol['page']}. [Source document]({pol['source_url']})")
+            for r_ in pol.get("qualitative_remarks", []):
+                st.caption(f"Qualitative remark (not tracked), page {r_['page']}: \"{r_['quote'][:300]}\"")
+        else:
+            st.info("No guidance records for this company.")
+        return
     s = guidance.summarize(recs)
     c = st.columns(5)
     c[0].metric("Statements tracked", s["total"])

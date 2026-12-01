@@ -27,6 +27,8 @@ SOURCES = {
         ("Q2 FY26 earnings call", "2025-10-09", TCS + "2025-26/q2/Management%20Commentary/Transcript%20of%20the%20Q2%202025-26%20Earnings%20Conference%20Call%20held%20at%201900%20hrs%20IST%20on%20October%209,%202025.pdf"),
         ("Q3 FY26 earnings call", "2026-01-12", TCS + "2025-26/q3/Management%20Commentary/Transcript%20of%20the%20Q3%202025-26%20Earnings%20Conference%20Call%20held%20on%20Jan%2012,%202026.pdf"),
         ("Q1 FY27 earnings call", "2026-07-09", TCS + "2026-27/q1/Management%20Commentary/Transcript%20of%20the%20Q1%202026-27%20Earnings%20Conference%20Call%20held%20on%20Jul%209,%202026.pdf"),
+        # tcs.com blocks scripts; this one was saved by hand from the exchange filing (same document)
+        ("Q2 FY27 earnings call", "2026-10-08", "https://nsearchives.nseindia.com/corporate/TCS_CORPCS_14102026155941_SEInt14102026_signed.pdf"),
     ]),
     "LT.NS": ("Larsen & Toubro", [
         ("Q2 FY26 earnings call", "2025-10-29", "https://investors.larsentoubro.com/upload/Analysttrans/FY2026AnalysttransL&T%20Q2FY26%20Earnings%20Call%20Transcript%20.pdf"),

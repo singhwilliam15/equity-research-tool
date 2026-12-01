@@ -1,0 +1,30 @@
+{
+ "meta": {
+  "ticker": "TCS.NS",
+  "company": "Tata Consultancy Services",
+  "built": "2026-12-02",
+  "owner_checked": false,
+  "method": "Pattern-matched forward statements (trigger phrase + number + time frame) from official transcripts, then reviewed by hand. Scoring rules are in er/guidance.py.",
+  "policy": {
+   "statement": "As you are aware, we don't provide any specific revenue or earnings guidance, and anything said on this call, which reflects our outlook for the future or which could be construed as a forward-looking statement, must be reviewed in conjunction with the risk that the company faces.",
+   "page": 3,
+   "source": "TCS Q2 FY27 earnings call transcript, 8 October 2026 (filed with the exchanges 14 October 2026)",
+   "source_url": "https://nsearchives.nseindia.com/corporate/TCS_CORPCS_14102026155941_SEInt14102026_signed.pdf",
+   "date": "2026-10-08",
+   "finding": "The company says it gives no specific revenue or earnings guidance, and the extractor found no forward statement in this call with a number and a time frame, so there is nothing numeric to track or score. The qualitative outlook remarks below carry no number or time frame and are listed for context only.",
+   "qualitative_remarks": [
+    {
+     "page": 12,
+     "quote": "K Krithivasan: Sudheer, definitely, looking at all the parameters, I don't want to comment on the immediate next quarter basis, but on a medium-term basis, looking at the TCV, looking at the pipeline and the client conversations that we are having, we're confident that growth momentum will continue."
+    }
+   ]
+  },
+  "sources_reviewed": [
+   {
+    "source": "TCS Q2 FY27 earnings call transcript, 8 October 2026 (filed with the exchanges 14 October 2026)",
+    "date": "2026-10-08"
+   }
+  ]
+ },
+ "records": []
+}
