@@ -1,0 +1,66 @@
+# Equity Research Screener
+
+A Streamlit app that screens any listed company: growth, margins, ROE and ROCE (with DuPont), cash flow and leverage, valuation (multiples and a two-stage DCF with sensitivity) and peer comparison. Built to follow the analysis steps used in the auto sector report: measure, find the driver, test the cause, then check whether the price already reflects it.
+
+## Project brief
+See `CLAUDE.md` for the full scope, rules and build phases. Paste `BUILD_PROMPT.md` into Claude Code to start.
+
+## Run it
+
+```
+pip install -r requirements.txt
+streamlit run app.py
+```
+
+## Data
+
+- **Live ticker:** Yahoo Finance through `yfinance`, NSE form such as `TCS.NS`. Free, but it usually gives only about 4 years and can miss or mislabel lines for Indian companies. Money is converted to Rs crore.
+- **Fallback:** if the live fetch fails, the app loads the saved snapshot in `data/snapshots/companies/<ticker>.csv` and says so on screen with its date. Snapshots are real pulls with `source` and `as_of` columns, never estimates. Refresh them with `python scripts/make_snapshots.py`.
+- **Upload:** CSV or Excel with a `year` column and any of these columns, one row per fiscal year, all in one money unit (for example Rs crore): the core columns `revenue, ebitda, ebit, net_income, interest, equity, debt, total_assets, current_liabilities, cash, cfo, capex` plus optional ones used by the scores and working-capital ratios (see `er/schema.py`). A blank template is downloadable in the app and a sample is in `sample_data/`.
+- **Both:** uploaded values win where they overlap, so you can extend live data back to 10 years from Screener.in or annual reports.
+
+Always check the numbers on the Data tab against the company's filings.
+
+## What the metrics mean
+
+| Metric | Formula |
+|---|---|
+| ROE | Net income / average equity (closing equity for the first year) |
+| ROCE | EBIT / (total assets - current liabilities) |
+| Free cash flow | Cash from operations - capex |
+| Cash conversion | Cash from operations / net income |
+| Interest cover | EBIT / interest expense |
+| DuPont | ROE = net margin x asset turnover x equity multiplier (on closing equity) |
+| ROIC | EBIT x (1 - tax) / (equity + debt - cash); tax = tax / pre-tax income, else statutory 25.17% |
+| Incremental ROCE | Change in EBIT / change in capital employed |
+| Reinvestment rate | (capex - depreciation + change in working capital) / NOPAT |
+| Net debt / EBITDA, DSCR | DSCR = EBITDA / (interest + debt repaid in the year), an approximation |
+| Debtor / inventory / payable days | Year-end balance / revenue (or cost of revenue) x 365 |
+| Piotroski, Altman Z, Beneish M, Sloan | Standard published formulas, in `er/scores.py`; Altman is for manufacturers only and warns for financials |
+
+The "What it may mean" tab (`er/interpret.py`) turns ratio trends into hypotheses: possible meaning, what to check, and good/bad/depends.
+
+The red-flag list is a prompt for questions, not a verdict.
+
+## Valuation notes
+
+- Enter price and shares in the same unit scale as the statements.
+- The DCF is deliberately simple. Most of the value sits in the terminal value, which the sensitivity table makes visible.
+
+## Tests
+
+```
+python -m pytest
+```
+
+Every ratio and score is tested against a value calculated by hand (see the docstring in `tests/test_phase1.py`).
+
+## Deploy (free)
+
+Push to a public GitHub repo, then on https://share.streamlit.io choose "New app", pick the repo, branch `main`, main file `app.py`. No secrets are needed.
+
+## Limits
+
+- Banks and financial companies need different metrics (NIM, GNPA, capital ratios); this screener is for non-financial companies.
+- ROE here uses book equity and reported net income, with no adjustment for one-offs.
+- Live peer comparison depends on Yahoo's coverage for each ticker.
