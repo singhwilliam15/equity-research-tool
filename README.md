@@ -66,6 +66,19 @@ Both tabs are the same for every company and work with no ticker. Each indicator
 
 The Valuation tab now uses the India 10-year yield from this board as its default risk-free rate.
 
+## Quality and management (Phase 4)
+
+The Quality and management tab has six parts: earnings against cash flow, debt trend, capital allocation, promoter holding and pledging, reviewed related-party / auditor / contingent-liability items, and the guidance tracker.
+
+- **Ownership:** promoter holding and pledging come from the BSE shareholding pattern, which blocks automated access. Add rows by hand to `data/snapshots/shareholding/<ticker>.csv` (columns in `er/quality.py`). Until then the tab says so and shows Yahoo's rough insiders figure.
+- **Related-party, auditor remarks, contingent liabilities:** shown only when a reviewed item with a source link and page exists in `data/quality/<ticker>.json`. Otherwise the tab says where in the annual report to look.
+- **Guidance tracker:** forward statements are pulled from official transcripts by pattern matching (trigger phrase + number + time frame, no LLM), reviewed by hand, and shipped as `data/guidance/<ticker>.json`. Each record keeps its quote, source passage, page and link, and is scored against the later actual with fixed rules (`er.guidance.score`): at-least targets are delivered at 100%, partly at 90%; ranges allow 10% either side. A statement with no completed time frame or no located actual stays "pending".
+
+Adding a company (offline, needs `pip install -r requirements-dev.txt`):
+1. `python scripts/extract_guidance.py <TICKER>` downloads the transcripts listed in the script (or uses PDFs you save as `data/guidance/raw/<TICKER>_<YYYY-MM-DD>.pdf`, which is needed for sites like tcs.com that block scripts) and writes candidates.
+2. Read the candidates, then write keep/drop decisions and actuals in `data/guidance/review/<TICKER>.json` (see the L&T file).
+3. `python scripts/build_guidance.py <TICKER>` scores, validates and writes the shipped JSON. Then set `owner_checked` to true after your own check.
+
 ## Valuation notes
 
 - Enter price and shares in the same unit scale as the statements.
