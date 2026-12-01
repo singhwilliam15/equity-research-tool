@@ -94,7 +94,7 @@ Yahoo's industry label routes each financial company to its own view (`er/banks.
 - **NBFC view** (`er/nbfc.py`): yield on loans, cost of borrowings, spread, NIM proxy, debt to equity, borrowing and loan growth, ROA, ROE. No cost ratios, because Yahoo's operating-expense line is unreliable for NBFCs. Capital is read against the 15% NBFC minimum, banks against 11.5%.
 - **Insurers:** not modelled. Premiums, claims, embedded value and solvency are not in free statements.
 
-### Where lender disclosures come from
+### Where lender disclosures come from (HDFC Bank is the worked example)
 
 Asset quality, capital, CASA, NIM, credit cost and similar ratios are not in Yahoo. They come from the company's own documents, in two ways, each keeping the page and the exact quote:
 1. **Stated** by the company (for example "capital position at 19.7%"), listed from a PDF by `scripts/extract_bank_disclosures.py` and confirmed by a person.
@@ -123,7 +123,15 @@ Keeping data fresh: run `python scripts/make_snapshots.py` (company fallbacks) a
 
 ## Cost of equity
 
-The risk-free rate is one fixed figure for every company: the India 10-year G-sec yield from the India tab (locked on the Valuation tab). Beta and the equity risk premium are per company: beta defaults to the value calculated against the Nifty 50, and either can be set in `data/company_assumptions.json`, where every company-specific value needs a rationale and a source. Until a company has its own entry the ERP is the market default and the app says so.
+Cost of equity = risk-free + beta x equity risk premium (ERP).
+
+- **Risk-free: one figure for every company.** India's 10-year G-sec yield (India tab) minus India's sovereign default spread from Damodaran's table. The spread is removed because the yield already contains it and the country risk premium in the ERP charges for the same risk; counting both would overstate the cost of equity. It is locked on the Valuation tab. To use the raw yield instead, set `risk_free.adjust_for_default_spread` to false in `data/company_assumptions.json`.
+- **Beta: per company.** Calculated from five years of weekly returns against the Nifty 50 (the Blume-adjusted value is shown beside it). Override it per company in `data/company_assumptions.json` with a rationale and source.
+- **ERP: per company, from where it earns its revenue** (`er/erp.py`). ERP = sum over regions of (revenue share x total ERP of that region), where total ERP = mature-market premium + country risk premium from Damodaran's public table (`data/erp/damodaran_erp.csv`, January 2026 update, built by `scripts/build_erp_table.py`). Revenue shares are calculated from the amounts the company prints in the geographic-segment note of its annual report, with page and quote (`data/erp/revenue_mix.json`, written by `scripts/write_revenue_mix.py`). A company that earns mostly abroad gets a lower premium than one that earns mostly in India. Precedence: an explicit value you set by hand, then the revenue-mix calculation, then the 5.5% market default (which the screen flags). The Valuation tab shows the working in an expander.
+
+To add a company: save its annual report PDF, find the segment note with revenue by region, and add an entry in `scripts/write_revenue_mix.py` mapping each region to a key in the table (a country such as `united_states` or a region such as `region_western_europe`).
+
+Limits: the calculation weights by where revenue is booked, which is a proxy for where operations and risk sit. Foreign operations that a report does not split by region are mapped to the global GDP-weighted average and the note says so.
 
 ## Valuation notes
 
