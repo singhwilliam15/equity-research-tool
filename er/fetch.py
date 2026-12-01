@@ -48,6 +48,7 @@ def save_snapshot(ticker: str, df: pd.DataFrame, source: str, as_of: str, unit: 
     out["source"], out["as_of"], out["unit"] = source, as_of, unit
     out["name"] = info.get("longName") or ""
     out["sector"] = info.get("sector") or ""
+    out["industry"] = info.get("industry") or ""
     out["currency"] = info.get("currency") or ""
     SNAP_DIR.mkdir(parents=True, exist_ok=True)
     p = snapshot_path(ticker)
@@ -64,6 +65,7 @@ def load_snapshot(ticker: str) -> Fetched | None:
     df = raw.reindex(columns=COLUMNS).astype(float)
     meta = {"info": {"longName": first.get("name") if pd.notna(first.get("name")) else None,
                      "sector": first.get("sector") if pd.notna(first.get("sector")) else None,
+                     "industry": first.get("industry") if pd.notna(first.get("industry")) else None,
                      "currency": first.get("currency") if pd.notna(first.get("currency")) else None},
             "unit": first.get("unit", ""), "note": ""}
     return Fetched(df, str(first["as_of"]), str(first["source"]), True, meta)

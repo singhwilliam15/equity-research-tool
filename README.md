@@ -79,15 +79,28 @@ Adding a company (offline, needs `pip install -r requirements-dev.txt`):
 2. Read the candidates, then write keep/drop decisions and actuals in `data/guidance/review/<TICKER>.json` (see the L&T file).
 3. `python scripts/build_guidance.py <TICKER>` scores, validates and writes the shipped JSON. Then set `owner_checked` to true after your own check.
 
-## Bank view
+## Financial companies are treated separately
 
-Banks and other lenders (detected from Yahoo's sector label) get a **Bank view** tab and a price-to-book valuation instead of the industrial ratios and the free-cash-flow DCF.
+Yahoo's industry label routes each financial company to its own view (`er/banks.py` `classify`):
 
-- **Derived from statements** (`er/banks.py`, labelled proxies): NII and its growth, NIM proxy (NII / average loans + investments), yield and cost-of-funds proxies, non-interest share of revenue, cost-to-income proxy, ROA, ROE, loan and asset growth, leverage. Yahoo does not carry deposits, provisions or interest-earning assets, so credit cost, CASA and similar are not derived.
-- **Reported by the bank** (`data/snapshots/banks/<ticker>.csv`, written by `scripts/write_bank_disclosures.py`): gross and net NPA, capital adequacy, CASA, NIM, credit cost, reported ROA and ROE, each row with a source link and date. Only values that could be corroborated are saved; the rest are blank and listed on screen as "not recorded".
-- **Structural breaks:** a year with asset growth above 30% (for example HDFC Bank's July 2023 merger) is flagged and trends start after it.
-- **Valuation:** justified P/B = (ROE - g) / (cost of equity - g) with bear/base/bull ROE (base starts from the reported ROE if saved), what ROE the current price implies, a ROE x cost-of-equity grid and a football field.
-- **Peers:** bank tickers are compared on bank measures.
+| Type | Tab | Valuation |
+|---|---|---|
+| Bank (for example HDFC Bank) | Bank view | Price to book against ROE |
+| NBFC / credit services (for example Bajaj Finance) | NBFC view | Price to book against ROE |
+| Insurer | Insurer note (what to use instead; only meaningful ratios) | Multiples only, no model |
+| Asset manager, other financial | General tabs with a caution | Normal tabs, with a caution |
+
+- **Bank view:** NII and a NIM proxy, yield and funding-cost proxies, non-interest share, cost-to-income proxy, ROA, ROE, loan and asset growth. A year with asset growth above 30% (HDFC Bank's July 2023 merger) is flagged and trends start after it.
+- **NBFC view** (`er/nbfc.py`): yield on loans, cost of borrowings, spread, NIM proxy, debt to equity, borrowing and loan growth, ROA, ROE. No cost ratios, because Yahoo's operating-expense line is unreliable for NBFCs. Capital is read against the 15% NBFC minimum, banks against 11.5%.
+- **Insurers:** not modelled. Premiums, claims, embedded value and solvency are not in free statements.
+
+### Where lender disclosures come from
+
+Asset quality, capital, CASA, NIM, credit cost and similar ratios are not in Yahoo. They come from the company's own documents, in two ways, each keeping the page and the exact quote:
+1. **Stated** by the company (for example "capital position at 19.7%"), listed from a PDF by `scripts/extract_bank_disclosures.py` and confirmed by a person.
+2. **Calculated** here from amounts the company states (for example CASA deposits / total deposits) using `data/banks/inputs/<ticker>.csv` and `er/bankdocs.py`. A ratio is only produced when every input is present in the same unit.
+
+Rows taken from press coverage are kept but marked "secondary" until a company document confirms them. To add a lender or period, save its PDFs (annual report, results presentation, call transcript, exchange filing) in `data/banks/raw/<TICKER>_<YYYY-MM-DD>_<name>.pdf`, run the extractor, then add rows in `scripts/write_bank_disclosures.py` (it looks each quote up in the PDF so none is retyped). Company websites often block scripts, in which case download the PDF yourself. Screener's documents list is a convenient place to find annual reports, but it is not scraped.
 
 ## Macro link and reconciliation (Phase 5)
 
@@ -107,6 +120,10 @@ The sixth tab connects the top-down and bottom-up views:
 Keeping data fresh: run `python scripts/make_snapshots.py` (company fallbacks) and `python scripts/make_macro_snapshots.py` (macro fallbacks) now and then, and add the month's hand-entered rows to `data/snapshots/macro/macro.csv`.
 
 `python -m pytest` includes smoke tests that run the whole app with every network call switched off, for all ten showcase companies.
+
+## Cost of equity
+
+The risk-free rate is one fixed figure for every company: the India 10-year G-sec yield from the India tab (locked on the Valuation tab). Beta and the equity risk premium are per company: beta defaults to the value calculated against the Nifty 50, and either can be set in `data/company_assumptions.json`, where every company-specific value needs a rationale and a source. Until a company has its own entry the ERP is the market default and the app says so.
 
 ## Valuation notes
 

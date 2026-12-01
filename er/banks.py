@@ -33,6 +33,31 @@ def is_bank_like(sector: str | None, industry: str | None = None) -> bool:
     return any(k in t for k in ("bank", "financial", "insurance", "lending", "credit services"))
 
 
+# banks, NBFCs and insurers are different businesses, so each gets its own view
+CATEGORY_OVERRIDE = {"HDFCBANK.NS": "bank"}
+NBFC_INDUSTRIES = ("credit services", "mortgage finance", "financial conglomerates", "consumer lending")
+CAPITAL_MARKET_INDUSTRIES = ("asset management", "capital markets", "financial data", "exchanges")
+RBI_MIN_CRAR_NBFC = 15.0       # minimum capital to risk-weighted assets for NBFCs-ICC (percent)
+
+
+def classify(ticker: str, sector: str | None, industry: str | None) -> str | None:
+    """'bank', 'nbfc', 'insurer', 'capital_markets', 'other_financial', or None for non-financial companies."""
+    if ticker.upper() in CATEGORY_OVERRIDE:
+        return CATEGORY_OVERRIDE[ticker.upper()]
+    sec, ind = (sector or "").lower(), (industry or "").lower()
+    if "bank" in ind:
+        return "bank"
+    if "insurance" in ind:
+        return "insurer"
+    if any(k in ind for k in NBFC_INDUSTRIES):
+        return "nbfc"
+    if any(k in ind for k in CAPITAL_MARKET_INDUSTRIES):
+        return "capital_markets"
+    if "financial" in sec or "financial" in ind:
+        return "other_financial"
+    return None
+
+
 # --------------------------------------------------------------------- derived
 def _avg(s: pd.Series) -> pd.Series:
     """Average of opening and closing balance; the first year falls back to the closing balance."""
@@ -166,13 +191,16 @@ RULES = {
 }
 
 
-def interpret_bank(d: pd.DataFrame, reported: pd.DataFrame | None, lookback: int = 3) -> list[dict]:
-    """Rule-based, hedged readings of derived trends and (where saved) the bank's reported disclosures."""
+def interpret_bank(d: pd.DataFrame, reported: pd.DataFrame | None, lookback: int = 3, rules_table: dict | None = None,
+                   min_car: float = RBI_MIN_CAR) -> list[dict]:
+    """Rule-based, hedged readings of derived trends and (where saved) the lender's reported disclosures.
+
+    `rules_table` and `min_car` let the same function serve NBFCs (their own rules and 15% minimum capital)."""
     out = []
     breaks = break_years(d)
     if breaks:       # ratios across a merger compare different businesses, so trends start after the break year
         d = d[d.index > max(breaks)]
-    for key, (label, is_pct, tol, rules) in RULES.items():
+    for key, (label, is_pct, tol, rules) in (rules_table or RULES).items():
         if key not in d.columns:
             continue
         s = d[key].copy()
@@ -212,11 +240,11 @@ def interpret_bank(d: pd.DataFrame, reported: pd.DataFrame | None, lookback: int
         car = reported.dropna(subset=["car_pct"])
         if len(car):
             c = car.iloc[-1]
-            above = c["car_pct"] - RBI_MIN_CAR
+            above = c["car_pct"] - min_car
             out.append({"metric": "car", "label": "Capital adequacy (reported)", "direction": "flat",
                         "tone": "good" if above >= 3 else "depends",
                         "move": f"{c['car_pct']:.2f}% at {c['period_end']:%b %Y}",
-                        "meaning": f"{above:+.1f} points against the {RBI_MIN_CAR}% minimum including the conservation buffer. A bigger cushion allows faster growth or absorbs losses.",
+                        "meaning": f"{above:+.1f} points against the {min_car}% regulatory minimum used here. A bigger cushion allows faster growth or absorbs losses.",
                         "check": "Check CET1 specifically, and any additional buffer for domestically systemic banks."})
     return out
 

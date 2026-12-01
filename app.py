@@ -6,7 +6,7 @@ import streamlit as st
 
 from contextlib import contextmanager
 
-from er import (banks, banks_ui, data, fetch, guidance, interpret, macro, macro_ui, metrics, quality, quality_ui, reconcile,
+from er import (banks, banks_ui, nbfc, data, fetch, guidance, interpret, macro, macro_ui, metrics, quality, quality_ui, reconcile,
                 reconcile_ui, scores, valuation_ui)
 from er.schema import COLUMNS, LABELS
 
@@ -142,8 +142,10 @@ mcap_est = default_price * default_shares if default_price > 0 and default_share
 
 price_res = prices(ticker, info.get("currency")) if ticker and live_df is not None and not res.is_fallback else None
 
-IS_BANK = banks.is_bank_like(sector, info.get("industry"))
-TAB_NAMES = ["Global", "India", "Overview"] + (["Bank view"] if IS_BANK else []) + [
+CATEGORY = banks.classify(ticker or "", sector, info.get("industry"))          # bank | nbfc | insurer | ... | None
+IS_BANK, IS_NBFC, IS_INSURER = CATEGORY == "bank", CATEGORY == "nbfc", CATEGORY == "insurer"
+LENDER_TAB = {"bank": "Bank view", "nbfc": "NBFC view", "insurer": "Insurer note"}.get(CATEGORY)
+TAB_NAMES = ["Global", "India", "Overview"] + ([LENDER_TAB] if LENDER_TAB else []) + [
     "Growth and margins", "Returns", "Cash and leverage", "Scores", "What it may mean", "Quality and management",
     "Valuation", "Macro link and reconciliation", "Peers", "Data"]
 T = dict(zip(TAB_NAMES, st.tabs(TAB_NAMES)))
@@ -166,10 +168,16 @@ with T['Overview'], guard('Overview'):
     c[2].metric("EBITDA margin (latest)", pct(m["ebitda_margin"].iloc[-1]))
     c[3].metric("ROE (latest)", pct(m["roe"].iloc[-1]))
     c[4].metric("ROCE (latest)", pct(m["roce"].iloc[-1]))
-    if scores.is_financial(sector):
-        st.warning("This looks like a bank, NBFC or insurer. The industrial ratios here (ROCE, Altman Z, "
-                   "working-capital days) are not meaningful for it. Use the Bank view tab (margin proxies, "
-                   "returns, asset quality, capital) and the price-to-book valuation instead.")
+    if CATEGORY in ("bank", "nbfc"):
+        st.warning(f"This looks like a {'bank' if IS_BANK else 'non-bank lender (NBFC)'}. The industrial ratios here "
+                   f"(ROCE, Altman Z, working-capital days) are not meaningful for it. Use the {LENDER_TAB} tab and "
+                   "the price-to-book valuation instead.")
+    elif IS_INSURER:
+        st.warning("This looks like an insurer. The industrial ratios here are not meaningful for it, and bank "
+                   "measures do not apply either. See the Insurer note tab for what to use instead.")
+    elif CATEGORY in ("capital_markets", "other_financial"):
+        st.warning("This is a financial company that is neither a bank, an NBFC nor an insurer. Industrial ratios "
+                   "such as ROCE and working-capital days may not mean much for it; read them with care.")
     st.markdown("**Things to check**")
     flags = metrics.red_flags(df, m)
     if flags:
@@ -180,10 +188,16 @@ with T['Overview'], guard('Overview'):
     if n_years < 5:
         st.warning(f"Only {n_years} years of data. Upload a longer history to see a full cycle.")
 
-# ---------------- bank view (banks and other lenders only) ----------------
-if IS_BANK:
-    with T['Bank view'], guard('Bank view'):
-        banks_ui.render(df, info, ticker or "upload", unit, SRC, banks.load_reported(ticker) if ticker else None)
+# ---------------- lender / insurer view (each financial type is treated separately) ----------------
+if LENDER_TAB:
+    with T[LENDER_TAB], guard(LENDER_TAB):
+        rep = banks.load_reported(ticker) if ticker else None
+        if IS_BANK:
+            banks_ui.render(df, info, ticker or "upload", unit, SRC, rep)
+        elif IS_NBFC:
+            banks_ui.render_nbfc(df, info, ticker or "upload", unit, SRC, rep)
+        else:
+            banks_ui.render_insurer(df, info, SRC)
 
 # ---------------- growth and margins ----------------
 with T['Growth and margins'], guard('Growth and margins'):
@@ -320,12 +334,16 @@ with T['Macro link and reconciliation'], guard('Macro link and reconciliation'):
 with T['Peers'], guard('Peers'):
     st.markdown("Compare latest-year metrics across companies, calculated the same way for each.")
     default_peers = ("HDFCBANK.NS, ICICIBANK.NS, SBIN.NS, KOTAKBANK.NS, AXISBANK.NS" if IS_BANK
+                     else "BAJFINANCE.NS, CHOLAFIN.NS, SHRIRAMFIN.NS, MUTHOOTFIN.NS" if IS_NBFC
                      else "TCS.NS, INFY.NS, WIPRO.NS")
     peers = [p.strip().upper() for p in st.text_input("Tickers, comma separated", default_peers).split(",") if p.strip()]
-    if IS_BANK:
-        st.caption("Bank peers are compared on bank measures. Margin and cost figures are proxies built the same way "
-                   "for every bank; a merger year can distort growth, so check the Bank view tab for each.")
-    if st.button("Compare") and peers:
+    if IS_BANK or IS_NBFC:
+        st.caption(f"{'Bank' if IS_BANK else 'NBFC'} peers are compared on lender measures. Margin figures are proxies "
+                   "built the same way for every company; a merger year can distort growth, so check each company's own view tab.")
+    if IS_INSURER:
+        st.info("Peer comparison for insurers needs measures such as value of new business, embedded value and "
+                "solvency, which are not available from free statements, so no table is built.")
+    if st.button("Compare") and peers and not IS_INSURER:
         rows = []
         for p in peers:
             r_ = company(p)
@@ -333,6 +351,14 @@ with T['Peers'], guard('Peers'):
                 st.warning(f"{p}: {r_.meta['note']}")
                 continue
             pdf = r_.data.dropna(how="all")
+            if IS_NBFC:
+                nd = nbfc.derive_nbfc(pdf).iloc[-1]
+                rows.append({"Ticker": p + (" (snapshot)" if r_.is_fallback else ""),
+                             "Loan growth": nd["loan_growth"], "Yield (proxy)": nd["yield_proxy"],
+                             "Cost of borrowings (proxy)": nd["cost_of_borrowings_proxy"], "Spread (proxy)": nd["spread_proxy"],
+                             "ROA": nd["roa"], "ROE": nd["roe"], "Debt / equity": nd["debt_to_equity"],
+                             "Years": len(pdf), "As of": r_.as_of})
+                continue
             if IS_BANK:
                 bd = banks.derive(pdf).iloc[-1]
                 rows.append({"Ticker": p + (" (snapshot)" if r_.is_fallback else ""),
@@ -350,10 +376,11 @@ with T['Peers'], guard('Peers'):
                          "FCF margin": pm["fcf_margin"].iloc[-1], "Years": len(pdf), "As of": r_.as_of})
         if rows:
             t = pd.DataFrame(rows).set_index("Ticker")
-            if IS_BANK:
-                pcts = [c for c in t.columns if c not in ("Assets / equity", "Years", "As of")]
-                st.dataframe(t.style.format({c: "{:.1%}" for c in pcts} | {"Assets / equity": "{:.2f}"}, na_rep="n/a"),
-                             width="stretch")
+            if IS_BANK or IS_NBFC:
+                xcols = ("Assets / equity", "Debt / equity")
+                pcts = [c for c in t.columns if c not in xcols + ("Years", "As of")]
+                st.dataframe(t.style.format({c: "{:.1%}" for c in pcts} | {c: "{:.2f}" for c in xcols if c in t.columns},
+                                            na_rep="n/a"), width="stretch")
             else:
                 pcts = ["Revenue CAGR", "EBITDA margin", "ROE", "ROCE", "ROIC", "FCF margin"]
                 st.dataframe(t.style.format({c: "{:.1%}" for c in pcts} | {"Debt/Equity": "{:.2f}"}), width="stretch")

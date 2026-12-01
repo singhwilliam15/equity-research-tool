@@ -9,7 +9,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from . import assumptions, metrics, valuation as v
+from . import assumptions, banks, metrics, valuation as v
 
 MACRO_FILE = Path(__file__).resolve().parent.parent / "data" / "snapshots" / "macro" / "valuation_inputs.json"
 CASES = ["Bear", "Base", "Bull", "Management-guided"]
@@ -69,11 +69,19 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
     if not (price > 0 and shares > 0):
         st.info("Enter a price and share count to see multiples, the DCF and the football field.")
         return
-    from .scores import is_financial
-    is_bank = is_financial(info.get("sector"))
+    cat = banks.classify(ticker, info.get("sector"), info.get("industry"))
+    is_bank = cat in ("bank", "nbfc")                       # lenders: valued on price to book against ROE
+    is_insurer = cat == "insurer"
     if is_bank:
-        st.info("This looks like a bank, NBFC or insurer. A free-cash-flow DCF is not meaningful for lenders, because "
-                "debt is their raw material, so this tab values it on price to book against ROE instead.")
+        st.info(f"This looks like a {'bank' if cat == 'bank' else 'non-bank lender (NBFC)'}. A free-cash-flow DCF is "
+                "not meaningful for lenders, because debt is their raw material, so this tab values it on price to "
+                "book against ROE instead.")
+    elif is_insurer:
+        st.info("This looks like an insurer. A cash-flow DCF does not suit insurers, and the usual measures (embedded "
+                "value, value of new business, solvency) are not in free statements, so this tab shows multiples only.")
+    elif cat in ("capital_markets", "other_financial"):
+        st.info("This is a financial company that is not a bank, NBFC or insurer. A cash-flow DCF may still be a poor "
+                "fit; read the multiples first.")
     last = df.iloc[-1]
     net_debt = (last["debt"] if pd.notna(last["debt"]) else 0.0) - (last["cash"] if pd.notna(last["cash"]) else 0.0)
     base_rev = last["revenue"]
@@ -147,10 +155,16 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
                "historical multiples use the price at each fiscal year end (split-adjusted) and that year's "
                "share count. Only years with both are shown. "
                + (price_res.meta.get("note", "") if price_res is not None else ""))
+    if is_insurer:
+        st.write(f"EPS {_num(mu['eps'], 2)} | Market cap {_num(mu['market_cap'], 0)} {unit}")
+        st.caption("No intrinsic-value model is built for insurers. Compare P/B and P/E with the insurer's own history "
+                   "and peers, and read its embedded value and solvency disclosures.")
+        return
     if is_bank:
         st.write(f"EPS {_num(mu['eps'], 2)} | Market cap {_num(mu['market_cap'], 0)} {unit}")
         from . import banks_ui
-        banks_ui.render_valuation(df, info, ticker, unit, SRC, ke, mu, hist, price, shares, price_res)
+        banks_ui.render_valuation(df, info, ticker, unit, SRC, ke, mu, hist, price, shares, price_res,
+                                  label="Bank" if cat == "bank" else "NBFC")
         return
     fy_cap = metrics.fcf_yield(m["fcf"].iloc[-1], mu["market_cap"])
     st.write(f"EPS {_num(mu['eps'], 2)} | FCF yield {_pct(fy_cap)} | Market cap {_num(mu['market_cap'], 0)} {unit}")

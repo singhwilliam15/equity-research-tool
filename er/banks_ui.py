@@ -73,44 +73,52 @@ def render(df: pd.DataFrame, info: dict, ticker: str, unit: str, SRC: str, repor
 
     # --------------------------------------------------------- reported disclosures
     st.subheader("3. Asset quality and capital, as reported by the bank")
-    if reported is None or reported.empty:
-        st.info("No saved disclosures for this bank. Add rows from its quarterly results to "
-                f"data/snapshots/banks/{ticker}.csv (columns: {', '.join(banks.REPORTED_COLUMNS)}). Each row needs a "
-                "source link and date.")
-    else:
-        cols = [c for c in banks.REPORTED_LABELS if reported[c].notna().any()]
-        show = reported.groupby("period_end").first()[cols].rename(columns=banks.REPORTED_LABELS)   # merge rows of one period
-        show.index = show.index.strftime("%b %Y")
-        st.dataframe(show.style.format("{:.2f}%", na_rep="n/a"), width="stretch")
-        g = reported.dropna(subset=["gnpa_pct"])
-        if len(g) >= 2:
-            fig = px.line(g, x="period_end", y=["gnpa_pct"] + (["nnpa_pct"] if g["nnpa_pct"].notna().any() else []),
-                          markers=True, title="Gross and net NPA ratios (%)")
-            fig.update_layout(legend_title="", xaxis_title="", yaxis_title="% of advances")
-            st.plotly_chart(fig, width="stretch")
-        missing = [lab for c, lab in banks.REPORTED_LABELS.items() if not reported[c].notna().any()]
-        if missing:
-            st.caption("Not recorded yet (check the bank's results press release and investor presentation, then add "
-                       "a sourced row): " + ", ".join(missing) + ".")
-        n_primary = int(reported["basis"].isin(["stated in bank filing", "calculated from bank filing"]).sum())
-        st.caption(f"{n_primary} of {len(reported)} saved figures come from the bank's own filings (stated, or "
-                   "calculated from amounts it states); the rest are secondary press coverage and are marked.")
-        with st.expander("Where each figure comes from"):
-            for _, row in reported.iterrows():
-                vals = ", ".join(f"{lab} {row[c]:g}%" for c, lab in banks.REPORTED_LABELS.items() if pd.notna(row[c]))
-                st.markdown(f"**{row['period_end']:%b %Y}: {vals}**  \n"
-                            f"Basis: {row['basis']}. {row['source']} ([link]({row['source_url']})), dated {row['as_of']}"
-                            + (f", PDF page {row['page']}" if pd.notna(row["page"]) else "") + ".")
-                if isinstance(row["calc"], str) and row["calc"]:
-                    st.caption(f"Calculation: {row['calc']}.")
-                if isinstance(row["quote"], str) and row["quote"]:
-                    st.caption(f"Quote: \"{row['quote'][:420]}\"")
-                if isinstance(row["note"], str) and row["note"]:
-                    st.caption(row["note"])
-
-    # ----------------------------------------------------------- interpretation
+    _reported_block(reported, ticker, "bank")
     st.subheader("4. What it may mean")
-    items = banks.interpret_bank(d, reported, lookback=3)
+    _meaning_block(banks.interpret_bank(d, reported, lookback=3), "banks")
+
+
+def _reported_block(reported: pd.DataFrame | None, ticker: str, who: str) -> None:
+    """The lender's own disclosures, each with its basis, page and quote."""
+    if reported is None or reported.empty:
+        st.info(f"No saved disclosures for this {who}. Add rows from its results or annual report to "
+                f"data/snapshots/banks/{ticker}.csv (columns: {', '.join(banks.REPORTED_COLUMNS)}) or amounts to "
+                f"data/banks/inputs/{ticker}.csv. Each row needs a source link, a page and the quote it came from. "
+                "Download the documents by hand (the company's investor page, an exchange filing, or Screener's "
+                "documents list) and run scripts/extract_bank_disclosures.py.")
+        return
+    cols = [c for c in banks.REPORTED_LABELS if reported[c].notna().any()]
+    show = reported.groupby("period_end").first()[cols].rename(columns=banks.REPORTED_LABELS)   # merge rows of one period
+    show.index = show.index.strftime("%b %Y")
+    st.dataframe(show.style.format("{:.2f}%", na_rep="n/a"), width="stretch")
+    g = reported.groupby("period_end", as_index=False).first().dropna(subset=["gnpa_pct"])
+    if len(g) >= 2:
+        fig = px.line(g, x="period_end", y=["gnpa_pct"] + (["nnpa_pct"] if g["nnpa_pct"].notna().any() else []),
+                      markers=True, title="Gross and net NPA ratios (%)")
+        fig.update_layout(legend_title="", xaxis_title="", yaxis_title="% of advances")
+        st.plotly_chart(fig, width="stretch")
+    missing = [lab for c, lab in banks.REPORTED_LABELS.items() if not reported[c].notna().any()]
+    if missing:
+        st.caption("Not recorded yet (check the results press release and investor presentation, then add "
+                   "a sourced row): " + ", ".join(missing) + ".")
+    n_primary = int(reported["basis"].isin(["stated in bank filing", "calculated from bank filing"]).sum())
+    st.caption(f"{n_primary} of {len(reported)} saved figures come from the company's own filings (stated, or "
+               "calculated from amounts it states); the rest are secondary press coverage and are marked.")
+    with st.expander("Where each figure comes from"):
+        for _, row in reported.iterrows():
+            vals = ", ".join(f"{lab} {row[c]:g}%" for c, lab in banks.REPORTED_LABELS.items() if pd.notna(row[c]))
+            st.markdown(f"**{row['period_end']:%b %Y}: {vals}**  \n"
+                        f"Basis: {row['basis']}. {row['source']} ([link]({row['source_url']})), dated {row['as_of']}"
+                        + (f", PDF page {row['page']}" if pd.notna(row["page"]) else "") + ".")
+            if isinstance(row["calc"], str) and row["calc"]:
+                st.caption(f"Calculation: {row['calc']}.")
+            if isinstance(row["quote"], str) and row["quote"]:
+                st.caption(f"Quote: \"{row['quote'][:420]}\"")
+            if isinstance(row["note"], str) and row["note"]:
+                st.caption(row["note"])
+
+
+def _meaning_block(items: list[dict], peers_word: str) -> None:
     if not items:
         st.info("Not enough data after the structural break to describe trends.")
     for it in items:
@@ -118,17 +126,78 @@ def render(df: pd.DataFrame, info: dict, ticker: str, unit: str, SRC: str, repor
         with st.expander(f"{it['label']} {arrow}: {it['move']}  |  {TONE[it['tone']]}"):
             st.markdown(f"**Possible meaning:** {it['meaning']}")
             st.markdown(f"**Check:** {it['check']}")
-    st.caption("Hypotheses, not verdicts. Compare with other banks before drawing any conclusion.")
+    st.caption(f"Hypotheses, not verdicts. Compare with other {peers_word} before drawing any conclusion.")
+
+
+def render_nbfc(df: pd.DataFrame, info: dict, ticker: str, unit: str, SRC: str, reported: pd.DataFrame | None) -> None:
+    """A non-bank lender: funded by borrowings, so the story is spread, funding cost and leverage."""
+    from . import nbfc
+    d = nbfc.derive_nbfc(df)
+    st.caption(SRC)
+    br = [int(y) for y in d.index[d["structural_break"].fillna(False)]]
+    if br:
+        st.warning(f"Assets grew by more than {nbfc.NBFC_BREAK_GROWTH:.0%} in fiscal {', '.join(map(str, br))}, which "
+                   "may mean a merger or restructuring. Trends below start after it.")
+    st.info("This is an NBFC view, not a bank view: it has no deposits, so funding cost is the cost of borrowings. "
+            "Margin and cost figures are proxies from Yahoo's statements (net loans are on the balance sheet only, "
+            "so they exclude assets under management held off it). Yahoo's operating-expense line is unreliable for "
+            "NBFCs, so no cost ratios are shown. Asset quality, capital and credit cost appear only where saved "
+            "from the company's own disclosures.")
+    st.subheader("1. Spread and funding")
+    t = d[["loan_growth", "yield_proxy", "cost_of_borrowings_proxy", "spread_proxy", "nim_proxy", "nii_growth"]].rename(columns={
+        "loan_growth": "Loan growth", "yield_proxy": "Yield on loans (proxy)", "cost_of_borrowings_proxy": "Cost of borrowings (proxy)",
+        "spread_proxy": "Spread (proxy)", "nim_proxy": "NIM (proxy)", "nii_growth": "NII growth"})
+    st.dataframe(t.style.format("{:.2%}", na_rep="n/a"), width="stretch")
+    fig = px.line(d[["yield_proxy", "cost_of_borrowings_proxy"]].rename(columns={
+        "yield_proxy": "Yield on loans", "cost_of_borrowings_proxy": "Cost of borrowings"}), markers=True,
+        title="What it earns against what it pays")
+    fig.update_layout(yaxis_tickformat=".0%", xaxis=dict(type="category"), legend_title="")
+    st.plotly_chart(fig, width="stretch")
+    st.caption("Yield = interest income / average net loans. Cost of borrowings = interest expense / average total debt. "
+               "NIM = net interest income / average net loans.")
+    st.subheader("2. Leverage and returns")
+    r = d[["debt_to_equity", "equity_multiplier", "borrowings_to_liabilities", "borrowing_growth", "roa", "roe"]].rename(columns={
+        "debt_to_equity": "Debt / equity (x)", "equity_multiplier": "Assets / equity (x)",
+        "borrowings_to_liabilities": "Borrowings / liabilities", "borrowing_growth": "Borrowing growth", "roa": "ROA", "roe": "ROE"})
+    st.dataframe(r.style.format({c: "{:.2%}" for c in r.columns if "(x)" not in c} | {c: "{:.2f}" for c in r.columns if "(x)" in c},
+                                na_rep="n/a"), width="stretch")
+    st.caption("Debt growing faster than equity means rising leverage: check capital adequacy against the "
+               f"{banks.RBI_MIN_CRAR_NBFC:.0f}% regulatory minimum for NBFCs. ROA and ROE use Yahoo's net income and equity and average balances.")
+    st.subheader("3. Asset quality and capital, as disclosed by the company")
+    _reported_block(reported, ticker, "NBFC")
+    st.subheader("4. What it may mean")
+    _meaning_block(nbfc.interpret_nbfc(d, reported), "NBFCs")
+
+
+def render_insurer(df: pd.DataFrame, info: dict, SRC: str) -> None:
+    """Insurers are not covered by bank or NBFC measures; say so and show only what is meaningful."""
+    st.caption(SRC)
+    st.warning("Insurers are not modelled in this app. Their results turn on premiums, claims, reserves and "
+               "embedded value, none of which Yahoo's statements carry in a usable form, and bank or industrial "
+               "ratios would mislead.")
+    st.markdown("**What analysts use instead** (read these in the insurer's own disclosures):\n"
+                "- *Life insurers:* new business premium, value of new business (VNB) and VNB margin, embedded value "
+                "and its growth, persistency, solvency ratio, and price to embedded value.\n"
+                "- *General insurers:* gross written premium growth, claims, expense and combined ratios, investment "
+                "yield, solvency ratio.\n"
+                "- *Both:* the solvency ratio against the regulator's minimum, and the mix of products and channels.")
+    ratios = pd.DataFrame({"ROE (Yahoo net income / average equity)": df["net_income"] / ((df["equity"] + df["equity"].shift(1)) / 2).fillna(df["equity"]),
+                           "Equity / assets": df["equity"] / df["total_assets"],
+                           "Net income growth": df["net_income"].pct_change()})
+    st.markdown("**Only the figures that remain meaningful from the statements**")
+    st.dataframe(ratios.style.format("{:.1%}", na_rep="n/a"), width="stretch")
+    st.caption("These are crude: an insurer's statutory profit can differ a lot from its economic earnings. "
+               "Valuation on the Valuation tab is limited to price to book and P/E for the same reason.")
 
 
 def render_valuation(df: pd.DataFrame, info: dict, ticker: str, unit: str, SRC: str, ke: float, mu: dict,
-                     hist: pd.DataFrame, price: float, shares: float, price_res) -> None:
+                     hist: pd.DataFrame, price: float, shares: float, price_res, label: str = "Bank") -> None:
     """Price to book against ROE, in place of a free-cash-flow DCF."""
     from .valuation_ui import football_figure
     d = banks.derive(df)
     last = df.iloc[-1]
     book_ps = last["equity"] / shares if shares else np.nan
-    st.subheader("3. Bank valuation: price to book against ROE")
+    st.subheader(f"3. {label} valuation: price to book against ROE")
     c = st.columns(4)
     c[0].metric("Book value per share", "n/a" if pd.isna(book_ps) else f"{book_ps:,.1f}")
     c[1].metric("P/B now", "n/a" if pd.isna(mu["price_to_book"]) else f"{mu['price_to_book']:.2f}")
