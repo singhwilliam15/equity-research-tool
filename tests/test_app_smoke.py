@@ -41,7 +41,8 @@ def test_showcase_company_works_offline(ticker):
     at = run(LABELS[ticker])
     assert not at.exception, [e.value[:200] for e in at.exception]
     assert not [w for w in at.warning if "could not be drawn" in w.value], "a tab failed and was guarded"
-    assert len(at.tabs) == 13
+    assert len(at.tabs) == (14 if ticker == "HDFCBANK.NS" else 13)          # banks also get a Bank view tab
+    assert ("Bank view" in [t.label for t in at.tabs]) == (ticker == "HDFCBANK.NS")
     # the offline state must be announced on screen with the snapshot date, never silent
     assert any("saved snapshot" in w.value.lower() for w in at.warning), "no fallback banner"
 

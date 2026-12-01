@@ -27,7 +27,7 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
     if is_financial(info.get("sector")):
         st.warning("This looks like a bank, NBFC or insurer. For lenders, debt is raw material and operating cash "
                    "flow swings with loan growth, so sections 1 to 3 are not meaningful. Read the guidance "
-                   "tracker and the ownership section; a bank-specific view is planned.")
+                   "tracker and the ownership section, and use the Bank view tab for bank-specific measures.")
     # ----------------------------------------------------- earnings vs cash flow
     st.subheader("1. Earnings against cash flow")
     ev = quality.earnings_vs_cash(df, 3)

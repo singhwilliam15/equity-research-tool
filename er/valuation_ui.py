@@ -70,11 +70,10 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
         st.info("Enter a price and share count to see multiples, the DCF and the football field.")
         return
     from .scores import is_financial
-    if is_financial(info.get("sector")):
-        st.warning("This looks like a bank, NBFC or insurer. A free-cash-flow DCF is not meaningful for lenders, "
-                   "because debt is their raw material and 'capex' and 'working capital' do not carry the usual "
-                   "meaning. Read the multiples (especially P/B against ROE) and treat the DCF and football "
-                   "field below as not applicable. A bank-specific valuation is planned.")
+    is_bank = is_financial(info.get("sector"))
+    if is_bank:
+        st.info("This looks like a bank, NBFC or insurer. A free-cash-flow DCF is not meaningful for lenders, because "
+                "debt is their raw material, so this tab values it on price to book against ROE instead.")
     last = df.iloc[-1]
     net_debt = (last["debt"] if pd.notna(last["debt"]) else 0.0) - (last["cash"] if pd.notna(last["cash"]) else 0.0)
     base_rev = last["revenue"]
@@ -135,6 +134,11 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
                "historical multiples use the price at each fiscal year end (split-adjusted) and that year's "
                "share count. Only years with both are shown. "
                + (price_res.meta.get("note", "") if price_res is not None else ""))
+    if is_bank:
+        st.write(f"EPS {_num(mu['eps'], 2)} | Market cap {_num(mu['market_cap'], 0)} {unit}")
+        from . import banks_ui
+        banks_ui.render_valuation(df, info, ticker, unit, SRC, ke, mu, hist, price, shares, price_res)
+        return
     fy_cap = metrics.fcf_yield(m["fcf"].iloc[-1], mu["market_cap"])
     st.write(f"EPS {_num(mu['eps'], 2)} | FCF yield {_pct(fy_cap)} | Market cap {_num(mu['market_cap'], 0)} {unit}")
 

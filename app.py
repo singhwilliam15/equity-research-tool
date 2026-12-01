@@ -6,7 +6,7 @@ import streamlit as st
 
 from contextlib import contextmanager
 
-from er import (data, fetch, guidance, interpret, macro, macro_ui, metrics, quality, quality_ui, reconcile,
+from er import (banks, banks_ui, data, fetch, guidance, interpret, macro, macro_ui, metrics, quality, quality_ui, reconcile,
                 reconcile_ui, scores, valuation_ui)
 from er.schema import COLUMNS, LABELS
 
@@ -142,18 +142,21 @@ mcap_est = default_price * default_shares if default_price > 0 and default_share
 
 price_res = prices(ticker, info.get("currency")) if ticker and live_df is not None and not res.is_fallback else None
 
-tabs = st.tabs(["Global", "India", "Overview", "Growth and margins", "Returns", "Cash and leverage", "Scores",
-                "What it may mean", "Quality and management", "Valuation", "Macro link and reconciliation", "Peers", "Data"])
+IS_BANK = banks.is_bank_like(sector, info.get("industry"))
+TAB_NAMES = ["Global", "India", "Overview"] + (["Bank view"] if IS_BANK else []) + [
+    "Growth and margins", "Returns", "Cash and leverage", "Scores", "What it may mean", "Quality and management",
+    "Valuation", "Macro link and reconciliation", "Peers", "Data"]
+T = dict(zip(TAB_NAMES, st.tabs(TAB_NAMES)))
 
 # ---------------- global and india (same for every company) ----------------
-with tabs[0], guard('Global'):
+with T['Global'], guard('Global'):
     macro_ui.render_global(board)
 
-with tabs[1], guard('India'):
+with T['India'], guard('India'):
     macro_ui.render_india(board)
 
 # ---------------- overview ----------------
-with tabs[2], guard('Overview'):
+with T['Overview'], guard('Overview'):
     st.subheader(name)
     st.caption(SRC)
     n_years = len(df)
@@ -165,8 +168,8 @@ with tabs[2], guard('Overview'):
     c[4].metric("ROCE (latest)", pct(m["roce"].iloc[-1]))
     if scores.is_financial(sector):
         st.warning("This looks like a bank, NBFC or insurer. The industrial ratios here (ROCE, Altman Z, "
-                   "working-capital days) are not meaningful for it. A bank-specific view (NIM, GNPA, CASA, "
-                   "capital adequacy) is planned and not built yet.")
+                   "working-capital days) are not meaningful for it. Use the Bank view tab (margin proxies, "
+                   "returns, asset quality, capital) and the price-to-book valuation instead.")
     st.markdown("**Things to check**")
     flags = metrics.red_flags(df, m)
     if flags:
@@ -177,8 +180,13 @@ with tabs[2], guard('Overview'):
     if n_years < 5:
         st.warning(f"Only {n_years} years of data. Upload a longer history to see a full cycle.")
 
+# ---------------- bank view (banks and other lenders only) ----------------
+if IS_BANK:
+    with T['Bank view'], guard('Bank view'):
+        banks_ui.render(df, info, ticker or "upload", unit, SRC, banks.load_reported(ticker) if ticker else None)
+
 # ---------------- growth and margins ----------------
-with tabs[3], guard('Growth and margins'):
+with T['Growth and margins'], guard('Growth and margins'):
     a, b = st.columns(2)
     fig = go.Figure()
     fig.add_bar(x=df.index, y=df["revenue"], name="Revenue")
@@ -196,7 +204,7 @@ with tabs[3], guard('Growth and margins'):
     st.caption(SRC + " Ask for each swing: was it volume, price, mix or cost?")
 
 # ---------------- returns ----------------
-with tabs[4], guard('Returns'):
+with T['Returns'], guard('Returns'):
     a, b = st.columns(2)
     r = m[["roe", "roce", "roic"]].rename(columns={"roe": "ROE", "roce": "ROCE", "roic": "ROIC"})
     fig = px.line(r, markers=True, title="ROE, ROCE and ROIC")
@@ -220,7 +228,7 @@ with tabs[4], guard('Returns'):
                "If ROE rises only because the equity multiplier rises, the firm is using more debt.")
 
 # ---------------- cash and leverage ----------------
-with tabs[5], guard('Cash and leverage'):
+with T['Cash and leverage'], guard('Cash and leverage'):
     a, b = st.columns(2)
     fig = go.Figure()
     fig.add_bar(x=df.index, y=df["cfo"], name="Cash from operations")
@@ -249,7 +257,7 @@ with tabs[5], guard('Cash and leverage'):
                "profit into cash over a full cycle; a widening gap needs an explanation.")
 
 # ---------------- scores ----------------
-with tabs[6], guard('Scores'):
+with T['Scores'], guard('Scores'):
     sc = scores.all_scores(df, market_cap=mcap_est, sector=sector)
     st.caption(SRC + " These are screens that raise questions. None of them proves anything.")
     p_, z_, b_, s_ = sc["piotroski"], sc["altman"], sc["beneish"], sc["sloan"]
@@ -280,7 +288,7 @@ with tabs[6], guard('Scores'):
     st.write(s_["reading"] + ". Formula: (net income - CFO) / average total assets.")
 
 # ---------------- interpretation ----------------
-with tabs[7], guard('What it may mean'):
+with T['What it may mean'], guard('What it may mean'):
     st.caption(SRC + " Rule-based hypotheses, not verdicts: each line says what the trend may mean "
                "and what to check next.")
     look = st.slider("Compare latest year with N years earlier", 1, 5, 3)
@@ -294,25 +302,29 @@ with tabs[7], guard('What it may mean'):
             st.markdown(f"**Check:** {it['check']}")
 
 # ---------------- quality and management ----------------
-with tabs[8], guard('Quality and management'):
+with T['Quality and management'], guard('Quality and management'):
     quality_ui.render(df, m, info, ticker or "upload", unit, SRC, guidance.load_guidance(ticker) if ticker else None,
                       quality.load_items(ticker) if ticker else [],
                       quality.load_shareholding(ticker) if ticker else None)
 
 # ---------------- valuation ----------------
-with tabs[9], guard('Valuation'):
+with T['Valuation'], guard('Valuation'):
     valuation_ui.render(df, m, info, ticker or "upload", unit, source, SRC, default_price, default_shares,
                         price_res, company, board["in_gsec10"])
 
 # ---------------- macro link and reconciliation ----------------
-with tabs[10], guard('Macro link and reconciliation'):
+with T['Macro link and reconciliation'], guard('Macro link and reconciliation'):
     reconcile_ui.render(ticker or "upload", name, df, m, info, board, price_res, wb_series, SRC)
 
 # ---------------- peers ----------------
-with tabs[11], guard('Peers'):
+with T['Peers'], guard('Peers'):
     st.markdown("Compare latest-year metrics across companies, calculated the same way for each.")
-    default_peers = "TCS.NS, INFY.NS, WIPRO.NS"
+    default_peers = ("HDFCBANK.NS, ICICIBANK.NS, SBIN.NS, KOTAKBANK.NS, AXISBANK.NS" if IS_BANK
+                     else "TCS.NS, INFY.NS, WIPRO.NS")
     peers = [p.strip().upper() for p in st.text_input("Tickers, comma separated", default_peers).split(",") if p.strip()]
+    if IS_BANK:
+        st.caption("Bank peers are compared on bank measures. Margin and cost figures are proxies built the same way "
+                   "for every bank; a merger year can distort growth, so check the Bank view tab for each.")
     if st.button("Compare") and peers:
         rows = []
         for p in peers:
@@ -321,6 +333,14 @@ with tabs[11], guard('Peers'):
                 st.warning(f"{p}: {r_.meta['note']}")
                 continue
             pdf = r_.data.dropna(how="all")
+            if IS_BANK:
+                bd = banks.derive(pdf).iloc[-1]
+                rows.append({"Ticker": p + (" (snapshot)" if r_.is_fallback else ""),
+                             "NII growth": bd["nii_growth"], "NIM proxy": bd["nim_proxy"],
+                             "Cost to income (proxy)": bd["cost_to_income_proxy"], "Non-interest share": bd["fee_share"],
+                             "ROA": bd["roa"], "ROE": bd["roe"], "Loan growth": bd["loan_growth"],
+                             "Assets / equity": bd["equity_multiplier"], "Years": len(pdf), "As of": r_.as_of})
+                continue
             pm = metrics.build(pdf)
             rows.append({"Ticker": p + (" (snapshot)" if r_.is_fallback else ""),
                          "Revenue CAGR": metrics.cagr(pdf["revenue"]),
@@ -330,13 +350,18 @@ with tabs[11], guard('Peers'):
                          "FCF margin": pm["fcf_margin"].iloc[-1], "Years": len(pdf), "As of": r_.as_of})
         if rows:
             t = pd.DataFrame(rows).set_index("Ticker")
-            pcts = ["Revenue CAGR", "EBITDA margin", "ROE", "ROCE", "ROIC", "FCF margin"]
-            st.dataframe(t.style.format({c: "{:.1%}" for c in pcts} | {"Debt/Equity": "{:.2f}"}), width="stretch")
+            if IS_BANK:
+                pcts = [c for c in t.columns if c not in ("Assets / equity", "Years", "As of")]
+                st.dataframe(t.style.format({c: "{:.1%}" for c in pcts} | {"Assets / equity": "{:.2f}"}, na_rep="n/a"),
+                             width="stretch")
+            else:
+                pcts = ["Revenue CAGR", "EBITDA margin", "ROE", "ROCE", "ROIC", "FCF margin"]
+                st.dataframe(t.style.format({c: "{:.1%}" for c in pcts} | {"Debt/Equity": "{:.2f}"}), width="stretch")
             st.caption("Source: Yahoo Finance via yfinance (or saved snapshot where marked). "
                        "Compare each company with the best performer and the median, not with its own past alone.")
 
 # ---------------- data ----------------
-with tabs[12], guard('Data'):
+with T['Data'], guard('Data'):
     st.markdown(f"The numbers the app is using. {SRC} Check them against the company's filings before relying on them.")
     st.dataframe(df.rename(columns=LABELS), width="stretch")
     st.download_button("Download as CSV", df.reset_index().rename(columns={"index": "year"}).to_csv(index=False),
