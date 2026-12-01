@@ -1,0 +1,19 @@
+{
+ "_about": "Revenue by region from annual-report geographic-segment notes. Shares are calculated from the amounts; keys refer to data/erp/damodaran_erp.csv. Companies not listed use the market default ERP.",
+ "companies": {
+  "HDFCBANK.NS": {
+   "fy": "FY2026 (year to 31 March 2026)",
+   "unit": "Rs crore",
+   "amounts": {
+    "india": 365298.71,
+    "global": 4755.94
+   },
+   "source": "HDFC Bank Integrated Annual Report 2025-26, standalone financial statements, geographic segments",
+   "source_url": "https://www.hdfc.bank.in/about-us/investor-relations/annual-reports",
+   "page": 470,
+   "quote": "Geographic segments: (` crore) Particulars Domestic International Total Revenue 365,298.71 4,755.94 370,054.65 Assets 4,278,290.51 86,595.81 4,364,886.32 Capital expenditure 4,955.55 16.51 4,972.06",
+   "reviewed_by": "Claude, first-pass; owner check pending",
+   "note": "Domestic operations (branches in India) are mapped to India. Foreign operations (branches in Hong Kong, Bahrain, Singapore and the Dubai International Financial Centre, plus offshore banking units in India) are mapped to the global GDP-weighted average because the report does not split them further."
+  }
+ }
+}

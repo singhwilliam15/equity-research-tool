@@ -9,7 +9,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from . import assumptions, banks, metrics, valuation as v
+from . import assumptions, banks, erp as erp_mod, metrics, valuation as v
 
 MACRO_FILE = Path(__file__).resolve().parent.parent / "data" / "snapshots" / "macro" / "valuation_inputs.json"
 CASES = ["Bear", "Base", "Bull", "Management-guided"]
@@ -96,30 +96,49 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
     beta_calc = price_res.meta.get("beta", np.nan) if price_res is not None else np.nan
     beta_info = float(beta_calc) if pd.notna(beta_calc) else None
     beta_default = ca["beta_override"] if ca["beta_override"] is not None else (beta_info if beta_info else 1.0)
+    rf_gross = float(rfm.get("value", 0.07))
+    try:
+        erp_table = erp_mod.load_table()
+        rf_used, spread = (erp_mod.adjusted_risk_free(rf_gross, erp_table)
+                           if assumptions.risk_free_policy()["adjust_for_default_spread"] else (rf_gross, 0.0))
+    except (FileNotFoundError, KeyError):
+        erp_table, rf_used, spread = None, rf_gross, 0.0
     a, b, c, d = st.columns(4)
     # the risk-free rate is one figure for every company, so it is shown but locked
-    rf = a.number_input("Risk-free: India 10-year G-sec (%), same for all", 0.0, 20.0,
-                        float(rfm.get("value", 0.07)) * 100, 0.05, key=f"{ticker}_rf", disabled=True) / 100
+    rf = a.number_input("Risk-free (%), same for all companies", 0.0, 20.0, rf_used * 100, 0.05,
+                        key=f"{ticker}_rf", disabled=True) / 100
     beta = b.number_input("Beta (this company)", 0.0, 3.0, float(beta_default), 0.05, key=f"{ticker}_beta")
     erp = c.number_input("Equity risk premium (%) (this company)", 0.0, 15.0, ca["erp"] * 100, 0.25,
                          key=f"{ticker}_erp") / 100
     ke = v.discount_rate(rf, beta, erp)
     d.metric("Cost of equity", _pct(ke), help="Risk-free + beta x equity risk premium")
-    beta_basis = ("company assumption file" if ca["beta_override"] is not None else
-                  (price_res.meta.get("beta_note", "") + f" Result {_num(beta_info, 2)}; Blume-adjusted "
-                   f"{_num(assumptions.adjusted_beta(beta_info), 2)}.") if beta_info else
+    beta_basis = ("Beta: set in the company assumptions file" if ca["beta_override"] is not None else
+                  (price_res.meta.get("beta_note", "Beta:").rstrip(".") + f"; result {_num(beta_info, 2)}, Blume-adjusted "
+                   f"{_num(assumptions.adjusted_beta(beta_info), 2)}") if beta_info else
                   "Beta could not be calculated, so 1.0 is a placeholder: set one for this company")
-    st.caption(f"Risk-free {_pct(rfm.get('value', np.nan))} as of {rfm.get('as_of', 'n/a')} ({rfm.get('source', 'n/a')}), "
-               f"fixed for every company. Beta: {beta_basis}. Yahoo's own beta field is not used because it is often "
-               f"measured against a US index. ERP: {ca['erp_basis']}"
+    rf_text = (f"India 10-year yield {rf_gross:.2%} as of {rfm.get('as_of', 'n/a')} ({rfm.get('source', 'n/a')})"
+               + (f", less India's sovereign default spread {spread:.2%} (so it is not counted twice with the country "
+                  f"risk premium in the ERP) = {rf_used:.2%}" if spread else ""))
+    st.caption(f"Risk-free: {rf_text}. The same figure for every company. {beta_basis}. Yahoo's own beta field is "
+               f"not used because it is often measured against a US index. ERP: {ca['erp_basis']}"
                + (f" ({ca['erp_source']})" if ca["erp_source"] else "")
-               + (f". Rationale: {ca['rationale']}" if ca["rationale"] else "")
-               + ". Beta and ERP are set per company in data/company_assumptions.json (each needs a rationale and source). "
-                 "Cost of equity is used as the discount rate for free cash flow to the firm, which is only a fair "
+               + ". Cost of equity is used as the discount rate for free cash flow to the firm, which is only a fair "
                  "shortcut for companies with little debt.")
-    if ca["erp_basis"] == "market default":
-        st.info("The equity risk premium here is the market default, not a company-specific figure. Set one for "
-                f"{ticker} in data/company_assumptions.json with a rationale and source to make it company-specific.")
+    if ca["mix"] is not None:
+        with st.expander("How this company's equity risk premium is built"):
+            parts = pd.DataFrame(ca["mix"]["parts"]).rename(columns={"label": "Region", "share": "Revenue share",
+                                                                      "total_erp": "Total ERP", "crp": "Country risk premium"})
+            st.dataframe(parts[["Region", "Revenue share", "Total ERP", "Country risk premium"]].set_index("Region")
+                         .style.format({"Revenue share": "{:.2%}", "Total ERP": "{:.2%}", "Country risk premium": "{:.2%}"}),
+                         width="stretch")
+            st.markdown(f"Blended ERP = sum of (revenue share x total ERP) = **{ca['mix']['erp']:.2%}**, of which the "
+                        f"mature-market premium is {ca['mix']['mature']:.2%}. {ca['rationale']}")
+            st.caption(f"Revenue mix: {ca['erp_source']}. {ca['mix']['note']} The ERP field above starts from this "
+                       "value and you can overwrite it.")
+    elif ca["erp_basis"] == "market default":
+        st.info("The equity risk premium here is the market default, not specific to this company. To calculate one, add "
+                f"{ticker}'s revenue by region from its annual report to data/erp/revenue_mix.json (see "
+                "scripts/write_revenue_mix.py), or set one by hand in data/company_assumptions.json with a rationale.")
 
     # --------------------------------------------------------------- multiples
     st.subheader("2. Multiples: now, own history, peers")

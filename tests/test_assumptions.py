@@ -21,7 +21,7 @@ def test_company_without_entry_gets_market_default_and_says_so(tmp_path):
 def test_company_specific_erp_and_beta_override(tmp_path):
     p = write(tmp_path, {"TCS.NS": {"erp": 0.06, "beta": 0.9, "rationale": "Mostly dollar revenue", "source": "analyst note"}})
     a = assumptions.for_company("tcs.ns", p)
-    assert a["erp"] == pytest.approx(0.06) and a["erp_basis"] == "company-specific"
+    assert a["erp"] == pytest.approx(0.06) and a["erp_basis"].startswith("company-specific")
     assert a["beta_override"] == pytest.approx(0.9) and a["rationale"] == "Mostly dollar revenue"
     assert assumptions.for_company("LT.NS", p)["erp_basis"] == "market default"           # others unaffected
 

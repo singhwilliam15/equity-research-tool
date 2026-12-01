@@ -1,9 +1,13 @@
 {
-  "_about": "Per-company cost-of-equity inputs. The risk-free rate is NOT set here: it is one figure for every company (the India 10-year G-sec yield on the India tab). Beta and equity risk premium (ERP) are set per company. 'beta' left null means: use the beta calculated from five years of weekly returns against the Nifty 50. 'erp' left null means: use the market default below. Every company-specific entry needs a rationale and a source so the choice can be defended. Percentages are fractions (0.055 = 5.5%).",
+  "_about": "Per-company cost-of-equity inputs. Risk-free rate: ONE figure for every company, the India 10-year G-sec yield from the India tab, reduced once by India's sovereign default spread (see risk_free below). Beta: per company, defaulting to the value calculated against the Nifty 50. Equity risk premium (ERP): per company, in this order of precedence: (1) an explicit 'erp' below, (2) the revenue-weighted premium from the company's annual-report revenue mix (data/erp/revenue_mix.json, method in er/erp.py), (3) the market default. Every explicit beta or ERP needs a rationale and a source. Percentages are fractions (0.055 = 5.5%).",
+  "risk_free": {
+    "adjust_for_default_spread": true,
+    "why": "India's 10-year yield already contains India's sovereign default spread, and the country risk premium in the ERP charges for the same risk. The spread (Damodaran, India, Baa3) is subtracted once so it is not counted twice. Set to false to use the raw yield."
+  },
   "default_erp": {
     "value": 0.055,
     "as_of": "2026-12-01",
-    "source": "Placeholder market default (practitioner range for India is roughly 5-7%). Replace with the premium you can defend."
+    "source": "Placeholder market default used only where no revenue mix is saved (practitioner range for India is roughly 5-7%). Add the company's annual-report revenue mix to calculate one instead."
   },
   "companies": {}
 }

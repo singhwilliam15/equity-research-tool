@@ -14,23 +14,45 @@ def load_all(path: Path | None = None) -> dict:
     return json.loads(p.read_text(encoding="utf8"))
 
 
-def for_company(ticker: str, path: Path | None = None) -> dict:
+def for_company(ticker: str, path: Path | None = None, table=None, mixes: dict | None = None) -> dict:
     """Resolved inputs for one company: {'erp', 'erp_basis', 'beta_override', 'rationale', 'source'}.
 
-    erp_basis says whether the ERP is company-specific or the market default, so the screen can say so.
+    ERP precedence: (1) an explicit value in the assumptions file, (2) the revenue-weighted premium worked out from
+    the company's annual-report revenue mix (er/erp.py), (3) the market default. erp_basis says which, so the
+    screen can say so.
     """
+    from . import erp as erp_mod
     doc = load_all(path)
     entry = doc.get("companies", {}).get(ticker.upper(), {})
     default = doc.get("default_erp", {})
-    erp = entry.get("erp")
+    explicit = entry.get("erp")
+    mix = None
+    if explicit is None:
+        try:
+            mix = erp_mod.company_erp(ticker, table, mixes)
+        except (FileNotFoundError, KeyError, ValueError):
+            mix = None
+    if explicit is not None:
+        value, basis, src = float(explicit), "company-specific (set by hand)", entry.get("source", "")
+        rationale = entry.get("rationale", "")
+    elif mix is not None:
+        value, basis = mix["erp"], "revenue-weighted from the annual report"
+        split = ", ".join(f"{p['share']:.1%} {p['label']} ({p['total_erp']:.2%})" for p in mix["parts"])
+        rationale = (f"Revenue mix {mix['fy']}: {split}. Premiums from {mix['table_source']}.")
+        src = f"{mix['source']}, page {mix['page']} ({mix['source_url']})"
+    else:
+        value, basis = float(default.get("value", 0.055)), "market default"
+        src, rationale = default.get("source", ""), ""
     return {
-        "erp": float(erp) if erp is not None else float(default.get("value", 0.055)),
-        "erp_basis": "company-specific" if erp is not None else "market default",
-        "erp_source": entry.get("source") if erp is not None else default.get("source", ""),
+        "erp": value, "erp_basis": basis, "erp_source": src,
         "beta_override": float(entry["beta"]) if entry.get("beta") is not None else None,
-        "rationale": entry.get("rationale", ""),
-        "source": entry.get("source", ""),
+        "rationale": rationale, "source": entry.get("source", ""), "mix": mix,
     }
+
+
+def risk_free_policy(path: Path | None = None) -> dict:
+    """Whether India's sovereign default spread is subtracted from the risk-free rate (default: yes, once, for all)."""
+    return {"adjust_for_default_spread": bool(load_all(path).get("risk_free", {}).get("adjust_for_default_spread", True))}
 
 
 def validate(path: Path | None = None) -> list[str]:
