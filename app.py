@@ -4,7 +4,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from er import data, fetch, interpret, macro, macro_ui, metrics, scores, valuation_ui
+from er import data, fetch, guidance, interpret, macro, macro_ui, metrics, quality, quality_ui, scores, valuation_ui
 from er.schema import COLUMNS, LABELS
 
 st.set_page_config(page_title="Equity Research Screener", layout="wide")
@@ -100,7 +100,7 @@ else:
 mcap_est = default_price * default_shares if default_price > 0 and default_shares > 0 else None
 
 tabs = st.tabs(["Global", "India", "Overview", "Growth and margins", "Returns", "Cash and leverage", "Scores",
-                "What it may mean", "Valuation", "Peers", "Data"])
+                "What it may mean", "Quality and management", "Valuation", "Peers", "Data"])
 
 # ---------------- global and india (same for every company) ----------------
 with tabs[0]:
@@ -250,14 +250,20 @@ with tabs[7]:
             st.markdown(f"**Possible meaning:** {it['meaning']}")
             st.markdown(f"**Check:** {it['check']}")
 
-# ---------------- valuation ----------------
+# ---------------- quality and management ----------------
 with tabs[8]:
+    quality_ui.render(df, m, info, ticker or "upload", unit, SRC, guidance.load_guidance(ticker) if ticker else None,
+                      quality.load_items(ticker) if ticker else [],
+                      quality.load_shareholding(ticker) if ticker else None)
+
+# ---------------- valuation ----------------
+with tabs[9]:
     price_res = prices(ticker, info.get("currency")) if ticker and live_df is not None and not res.is_fallback else None
     valuation_ui.render(df, m, info, ticker or "upload", unit, source, SRC, default_price, default_shares,
                         price_res, company, board["in_gsec10"])
 
 # ---------------- peers ----------------
-with tabs[9]:
+with tabs[10]:
     st.markdown("Compare latest-year metrics across companies, calculated the same way for each.")
     default_peers = "TCS.NS, INFY.NS, WIPRO.NS"
     peers = [p.strip().upper() for p in st.text_input("Tickers, comma separated", default_peers).split(",") if p.strip()]
@@ -284,7 +290,7 @@ with tabs[9]:
                        "Compare each company with the best performer and the median, not with its own past alone.")
 
 # ---------------- data ----------------
-with tabs[10]:
+with tabs[11]:
     st.markdown(f"The numbers the app is using. {SRC} Check them against the company's filings before relying on them.")
     st.dataframe(df.rename(columns=LABELS), width="stretch")
     st.download_button("Download as CSV", df.reset_index().rename(columns={"index": "year"}).to_csv(index=False),
