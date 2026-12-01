@@ -1,0 +1,14 @@
+{
+  "india_10y_gsec_yield": {
+    "value": 0.0729,
+    "as_of": "2026-10-13",
+    "source": "Trading Economics, India 10-year government bond yield (https://tradingeconomics.com/india/government-bond-yield)",
+    "note": "Dated reading, not live. Phase 3 will fetch it automatically. Update it in the app before relying on the discount rate."
+  },
+  "equity_risk_premium": {
+    "value": 0.055,
+    "as_of": "2026-12-01",
+    "source": "Analyst assumption (practitioner range for India is roughly 5-7%). Not a data feed.",
+    "note": "Editable in the app."
+  }
+}

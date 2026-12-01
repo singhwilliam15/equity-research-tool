@@ -1,22 +1,103 @@
-"""Simple, transparent valuation helpers. Inputs are always shown to the user, never hidden."""
+"""Transparent valuation helpers. Inputs are always shown to the user, never hidden.
+
+Phase 2 adds: scenario DCF (bear / base / bull / management-guided), a cost-of-equity builder,
+multiples against the company's own history and peers, a reverse view (what growth the price
+assumes) and the pieces for a football-field chart.
+"""
 from __future__ import annotations
+from dataclasses import dataclass, replace
+
 import numpy as np
 import pandas as pd
 
 
-def multiples(price: float, shares: float, df: pd.DataFrame) -> dict:
-    last = df.iloc[-1]
-    mcap = price * shares
-    ev = mcap + (last["debt"] if pd.notna(last["debt"]) else 0) - (last["cash"] if pd.notna(last["cash"]) else 0)
-    eps = last["net_income"] / shares if shares else np.nan
+# ------------------------------------------------------------------ discount rate
+def discount_rate(risk_free: float, beta: float, erp: float) -> float:
+    """Cost of equity = risk-free rate + beta x equity risk premium."""
+    return risk_free + beta * erp
+
+
+# ---------------------------------------------------------------------- multiples
+def _pos(x):
+    return x if pd.notna(x) and x > 0 else np.nan
+
+
+def _div(a, b):
+    b = _pos(b)
+    return a / b if pd.notna(b) else np.nan
+
+
+def _multiples_row(mcap: float, row) -> dict:
+    debt = row["debt"] if pd.notna(row["debt"]) else 0.0
+    cash = row["cash"] if pd.notna(row["cash"]) else 0.0
+    ev = mcap + debt - cash
     return {
-        "market_cap": mcap, "enterprise_value": ev, "eps": eps,
-        "pe": price / eps if eps and eps > 0 else np.nan,
-        "ev_ebitda": ev / last["ebitda"] if last["ebitda"] and last["ebitda"] > 0 else np.nan,
-        "price_to_book": mcap / last["equity"] if last["equity"] and last["equity"] > 0 else np.nan,
+        "market_cap": mcap, "enterprise_value": ev, "eps": np.nan,
+        "pe": _div(mcap, row["net_income"]),
+        "price_to_book": _div(mcap, row["equity"]),
+        "price_to_sales": _div(mcap, row["revenue"]),
+        "ev_ebitda": _div(ev, row["ebitda"]),
+        "ev_sales": _div(ev, row["revenue"]),
+        "ev_ebit": _div(ev, row["ebit"]),
     }
 
 
+def multiples(price: float, shares: float, df: pd.DataFrame) -> dict:
+    """Current equity and enterprise multiples on the latest fiscal year."""
+    last = df.iloc[-1]
+    out = _multiples_row(price * shares, last)
+    out["eps"] = last["net_income"] / shares if shares else np.nan
+    return out
+
+
+MULTIPLE_KEYS = ["pe", "price_to_book", "price_to_sales", "ev_ebitda", "ev_sales", "ev_ebit"]
+MULTIPLE_LABELS = {"pe": "P/E", "price_to_book": "P/B", "price_to_sales": "P/S",
+                   "ev_ebitda": "EV/EBITDA", "ev_sales": "EV/Sales", "ev_ebit": "EV/EBIT"}
+
+
+def historical_multiples(df: pd.DataFrame, prices: pd.Series, split_factor: pd.Series | None = None) -> pd.DataFrame:
+    """Multiples at each fiscal year end: price then x shares outstanding that year.
+
+    `prices` is indexed by fiscal year. `split_factor` (shares x factor) aligns old share counts with
+    split-adjusted prices. Years without a price or share count are dropped, not guessed.
+    """
+    rows = {}
+    for y in df.index:
+        if y not in prices.index or pd.isna(prices[y]) or pd.isna(df.loc[y, "shares_out"]):
+            continue
+        f = float(split_factor.get(y, 1.0)) if split_factor is not None else 1.0
+        r = _multiples_row(prices[y] * df.loc[y, "shares_out"] * f, df.loc[y])
+        rows[y] = {k: r[k] for k in MULTIPLE_KEYS}
+    return pd.DataFrame(rows, index=MULTIPLE_KEYS).T.sort_index() if rows else pd.DataFrame(columns=MULTIPLE_KEYS)
+
+
+def implied_price(kind: str, multiple: float, last, shares: float) -> float:
+    """Share price implied by applying a multiple to the latest-year figures."""
+    if not shares or pd.isna(multiple):
+        return float("nan")
+    debt = last["debt"] if pd.notna(last["debt"]) else 0.0
+    cash = last["cash"] if pd.notna(last["cash"]) else 0.0
+    if kind == "pe":
+        return multiple * last["net_income"] / shares
+    if kind == "price_to_book":
+        return multiple * last["equity"] / shares
+    if kind == "price_to_sales":
+        return multiple * last["revenue"] / shares
+    base = {"ev_ebitda": "ebitda", "ev_sales": "revenue", "ev_ebit": "ebit"}[kind]
+    return (multiple * last[base] - debt + cash) / shares
+
+
+def spread(series: pd.Series) -> tuple[float, float]:
+    """Interquartile range with 4+ points, otherwise min to max. NaN if fewer than 2 points."""
+    s = series.dropna()
+    if len(s) < 2:
+        return float("nan"), float("nan")
+    if len(s) >= 4:
+        return float(s.quantile(0.25)), float(s.quantile(0.75))
+    return float(s.min()), float(s.max())
+
+
+# --------------------------------------------------------------- simple DCF (kept)
 def dcf_per_share(base_fcf: float, growth: float, years: int, terminal_growth: float,
                   discount_rate: float, net_debt: float, shares: float) -> float:
     if discount_rate <= terminal_growth:
@@ -34,3 +115,146 @@ def sensitivity(base_fcf, growth, years, net_debt, shares, rates, terminal_growt
         rows[f"{r:.1%}"] = [dcf_per_share(base_fcf, growth, years, g, r, net_debt, shares)
                             for g in terminal_growths]
     return pd.DataFrame(rows, index=[f"g {g:.1%}" for g in terminal_growths]).T
+
+
+# ------------------------------------------------------------------ scenario DCF
+@dataclass(frozen=True)
+class Scenario:
+    """One set of drivers. Percentages are fractions (0.10 = 10%)."""
+    name: str
+    growth: float          # revenue growth per year in stage 1
+    ebit_margin: float
+    tax: float
+    dep_pct: float         # depreciation as a fraction of revenue
+    capex_pct: float       # capex as a fraction of revenue
+    nwc_pct: float         # extra working capital per unit of extra revenue
+    discount: float
+    terminal_growth: float
+    years: int = 10
+
+
+def project(base_revenue: float, sc: Scenario) -> pd.DataFrame:
+    """Revenue and free cash flow to the firm: NOPAT + depreciation - capex - change in working capital."""
+    rev = [base_revenue * (1 + sc.growth) ** t for t in range(0, sc.years + 1)]
+    rows = []
+    for t in range(1, sc.years + 1):
+        nopat = rev[t] * sc.ebit_margin * (1 - sc.tax)
+        fcff = nopat + rev[t] * sc.dep_pct - rev[t] * sc.capex_pct - sc.nwc_pct * (rev[t] - rev[t - 1])
+        rows.append({"year": t, "revenue": rev[t], "nopat": nopat, "fcff": fcff,
+                     "discount_factor": 1 / (1 + sc.discount) ** t})
+    return pd.DataFrame(rows).set_index("year")
+
+
+def scenario_value(base_revenue: float, sc: Scenario, net_debt: float, shares: float) -> dict:
+    if sc.discount <= sc.terminal_growth:
+        raise ValueError("Discount rate must be higher than terminal growth.")
+    p = project(base_revenue, sc)
+    pv_explicit = float((p["fcff"] * p["discount_factor"]).sum())
+    terminal = p["fcff"].iloc[-1] * (1 + sc.terminal_growth) / (sc.discount - sc.terminal_growth)
+    pv_terminal = float(terminal * p["discount_factor"].iloc[-1])
+    ev = pv_explicit + pv_terminal
+    return {"ev": ev, "pv_explicit": pv_explicit, "pv_terminal": pv_terminal,
+            "terminal_share": pv_terminal / ev if ev else float("nan"),
+            "per_share": (ev - net_debt) / shares, "flows": p}
+
+
+def scenario_grid(base_revenue: float, sc: Scenario, net_debt: float, shares: float,
+                  rates: list[float], terminal_growths: list[float]) -> pd.DataFrame:
+    """Value per share: rows = discount rate, columns = terminal growth. Invalid pairs are NaN."""
+    out = {}
+    for g in terminal_growths:
+        col = []
+        for r in rates:
+            try:
+                col.append(scenario_value(base_revenue, replace(sc, discount=r, terminal_growth=g),
+                                          net_debt, shares)["per_share"])
+            except ValueError:
+                col.append(float("nan"))
+        out[f"g {g:.1%}"] = col
+    return pd.DataFrame(out, index=[f"{r:.1%}" for r in rates])
+
+
+def implied_growth(target_price: float, base_revenue: float, sc: Scenario, net_debt: float,
+                   shares: float, lo: float = -0.20, hi: float = 0.60) -> float:
+    """Reverse view: the stage-1 revenue growth that makes the DCF equal the price (other drivers fixed).
+
+    Returns NaN if no growth in [lo, hi] reaches the price.
+    """
+    def f(g):
+        return scenario_value(base_revenue, replace(sc, growth=g), net_debt, shares)["per_share"] - target_price
+    try:
+        flo, fhi = f(lo), f(hi)
+    except ValueError:
+        return float("nan")
+    if flo * fhi > 0:
+        return float("nan")
+    for _ in range(80):
+        mid = (lo + hi) / 2
+        fm = f(mid)
+        if flo * fm <= 0:
+            hi = mid
+        else:
+            lo, flo = mid, fm
+    return (lo + hi) / 2
+
+
+def football_rows(scenario_values: dict, guided_grid: pd.DataFrame | None, last, shares: float,
+                  hist_multiples: pd.DataFrame | None, peer_multiples: pd.DataFrame | None,
+                  low_52w: float = float("nan"), high_52w: float = float("nan")) -> list[dict]:
+    """Value range per method for the football field. Methods with no usable data are left out."""
+    rows = []
+
+    def add(method, lo, hi, basis):
+        if pd.notna(lo) and pd.notna(hi) and hi > 0:
+            rows.append({"method": method, "low": float(max(min(lo, hi), 0)), "high": float(max(lo, hi)),
+                         "basis": basis})
+
+    dcf = [v for k, v in scenario_values.items() if k in ("Bear", "Base", "Bull") and pd.notna(v)]
+    if dcf:
+        add("DCF: bear to bull", min(dcf), max(dcf), "Lowest and highest of the three scenario values")
+    if guided_grid is not None and guided_grid.notna().any().any():
+        add("DCF: management-guided", float(np.nanmin(guided_grid.values)), float(np.nanmax(guided_grid.values)),
+            "Range across the discount-rate x terminal-growth grid")
+    for kind, label in [("pe", "P/E"), ("ev_ebitda", "EV/EBITDA"), ("price_to_book", "P/B")]:
+        if hist_multiples is not None and kind in hist_multiples.columns:
+            lo, hi = spread(hist_multiples[kind])
+            add(f"{label}: own history", implied_price(kind, lo, last, shares),
+                implied_price(kind, hi, last, shares), "25th to 75th percentile of own year-end multiples "
+                                                       "(min to max if under 4 years)")
+    for kind, label in [("pe", "P/E"), ("ev_ebitda", "EV/EBITDA")]:
+        if peer_multiples is not None and kind in peer_multiples.columns:
+            lo, hi = spread(peer_multiples[kind])
+            add(f"{label}: peers", implied_price(kind, lo, last, shares),
+                implied_price(kind, hi, last, shares), "Range of peers' current multiples applied to this company")
+    add("52-week trading range", low_52w, high_52w, "Lowest and highest close in the last year")
+    return rows
+
+
+def starting_scenarios(df: pd.DataFrame, m: pd.DataFrame, discount: float, terminal_growth: float) -> dict:
+    """Bear / base / bull starting points derived from the company's own history by fixed rules.
+
+    These are prompts for the analyst to overwrite, not forecasts. Rules:
+      base  = historical revenue CAGR (capped 0-20%), latest EBIT margin, 3-yr average capex and depreciation
+      bear  = half the growth, margin 2 points lower, discount +1 point, terminal growth -0.5 point
+      bull  = 1.25x growth, margin 2 points higher, discount -1 point, terminal growth +0.5 point
+    Items the history cannot supply (working capital) start at 0 and are shown as such.
+    """
+    from .metrics import cagr
+    g = cagr(df["revenue"])
+    g = 0.08 if pd.isna(g) else min(max(g, 0.0), 0.20)
+    rev = df["revenue"]
+    margin = m["ebit_margin"].dropna().iloc[-1] if m["ebit_margin"].notna().any() else 0.10
+    tax = m["tax_rate"].dropna().iloc[-1] if m["tax_rate"].notna().any() else 0.2517
+    capex = (df["capex"].abs() / rev).tail(3).mean()
+    dep = (df["depreciation"] / rev).tail(3).mean()
+    nwc = (m["nwc"] / rev).dropna()
+    capex = 0.05 if pd.isna(capex) else float(capex)
+    dep = capex * 0.8 if pd.isna(dep) else float(dep)
+    nwc_pct = float(nwc.iloc[-1]) if len(nwc) else 0.0
+    base = Scenario("Base", round(g, 3), float(margin), float(tax), dep, capex, nwc_pct, discount, terminal_growth)
+    bear = replace(base, name="Bear", growth=round(g * 0.5, 3), ebit_margin=max(margin - 0.02, 0.0),
+                   discount=discount + 0.01, terminal_growth=max(terminal_growth - 0.005, 0.0))
+    bull = replace(base, name="Bull", growth=round(min(g * 1.25, 0.30), 3), ebit_margin=margin + 0.02,
+                   discount=max(discount - 0.01, terminal_growth + 0.01), terminal_growth=terminal_growth + 0.005)
+    guided = replace(base, name="Management-guided")
+    return {"Bear": bear, "Base": base, "Bull": bull, "Management-guided": guided}
