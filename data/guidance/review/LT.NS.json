@@ -1,0 +1,133 @@
+{
+  "_about": "Review decisions for L&T guidance candidates (first pass). Keys are candidate ids from scripts/extract_guidance.py. Candidates not listed here were reviewed and dropped: 001 (deal timing and a financing facility, not guidance), 002 (an achieved result), 007 and 008 (repeat 004 and 005 in Q&A), 009 (an actual, used as the source for 002's outcome), 010 (past ROE), 015 (explains 012), 016 (repeats 014).",
+  "actual_sources": {
+    "q4fy26": {
+      "name": "L&T Q4 / FY26 earnings call transcript, 5 May 2026",
+      "url": "https://investors.larsentoubro.com/upload/Analysttrans/FY2026AnalysttransL&T%20Q4%20FY26%20Earnings%20Call%20Transcript.pdf"
+    }
+  },
+  "decisions": {
+    "LT.NS-003": {
+      "direction": "at_least",
+      "target": 10,
+      "unit": "% growth in group order inflow",
+      "status": "delivered",
+      "scoring_basis": "management statement; no figure given in the text reviewed",
+      "later_actual": "Management said it had 'significantly surpassed this guidance' of 10% order-inflow growth for FY26.",
+      "actual_source_key": "q4fy26",
+      "actual_page": 5,
+      "horizon": "FY26 (full year)"
+    },
+    "LT.NS-004": {
+      "direction": "at_least",
+      "target": 15,
+      "unit": "% growth in group revenue",
+      "actual_numeric": 12,
+      "later_actual": "Revenue growth for FY26 stood at 12% compared to the guidance of 15%.",
+      "actual_source_key": "q4fy26",
+      "actual_page": 5,
+      "stated_reason": "The variance was primarily attributable to subdued execution progress in certain domestic projects, more particularly within the Water and Effluent Treatment business as well as delays arising from pending clearances on a few projects. In addition, progress on some domestic and international projects were also impacted in the month of March '26, which is typically a peak execution period for our business, because of the disruptions arising from the West Asia conflict.",
+      "stated_reason_tags": [
+        "execution delay",
+        "geopolitical disruption"
+      ],
+      "horizon": "FY26 (full year)"
+    },
+    "LT.NS-005": {
+      "direction": "around",
+      "target": 8.5,
+      "unit": "% core EBITDA margin",
+      "status": "pending",
+      "scoring_basis": "actual not located",
+      "note": "The Q4 FY26 call says margin had been guided to improve by 20 basis points in FY26 and was tracking +30 bps after nine months, but March disruptions weighed on Q4 margin delivery. The full-year figure on the original basis is not stated in the text reviewed; on the new reclassified basis the FY26 Projects, Products and Manufacturing margin was 7.8%, which is not comparable with 8.5%. Check the FY26 investor presentation.",
+      "actual_source_key": "q4fy26",
+      "actual_page": 5,
+      "horizon": "FY26 (full year)"
+    },
+    "LT.NS-006": {
+      "direction": "at_most",
+      "target": 12,
+      "unit": "% working capital to sales",
+      "actual_numeric": 4,
+      "later_actual": "We closed the year at 4%, largely supported by customer advances received during the last quarter and a higher vendor credit. (Management expects some normalisation as advances are used.)",
+      "actual_source_key": "q4fy26",
+      "actual_page": 13,
+      "horizon": "March 2026 (FY26)"
+    },
+    "LT.NS-011": {
+      "direction": "range",
+      "target": [
+        10,
+        12
+      ],
+      "unit": "% growth in group order inflow",
+      "status": "pending",
+      "scoring_basis": "FY27 not yet complete"
+    },
+    "LT.NS-012": {
+      "direction": "range",
+      "target": [
+        10,
+        12
+      ],
+      "unit": "% growth in group revenue",
+      "status": "pending",
+      "scoring_basis": "FY27 not yet complete",
+      "note": "The same call (answer on p13) says the first six months will be subdued because of the West Asia situation."
+    },
+    "LT.NS-013": {
+      "direction": "around",
+      "target": 7.8,
+      "unit": "% Projects, Products and Manufacturing margin",
+      "status": "pending",
+      "scoring_basis": "FY27 not yet complete",
+      "horizon": "FY27"
+    },
+    "LT.NS-014": {
+      "direction": null,
+      "target": null,
+      "unit": "5-year Lakshya targets: order inflow CAGR 10-12%, revenue CAGR 12-15%, ROE 16-17%",
+      "status": "pending",
+      "scoring_basis": "five-year horizon, not yet complete",
+      "horizon": "next five years (Lakshya plan)"
+    },
+    "LT.NS-017": {
+      "direction": "range",
+      "target": [
+        10,
+        12
+      ],
+      "unit": "% growth in group order inflow",
+      "status": "pending",
+      "scoring_basis": "FY27 not yet complete",
+      "note": "Reaffirmation of the May 2026 guidance.",
+      "horizon": "FY27 (current year)"
+    },
+    "LT.NS-018": {
+      "direction": "range",
+      "target": [
+        10,
+        12
+      ],
+      "unit": "% growth in group revenue",
+      "status": "pending",
+      "scoring_basis": "FY27 not yet complete",
+      "note": "Reaffirmation of the May 2026 guidance."
+    },
+    "LT.NS-019": {
+      "direction": "around",
+      "target": 7.8,
+      "unit": "% Projects, Products and Manufacturing margin",
+      "status": "pending",
+      "scoring_basis": "FY27 not yet complete",
+      "note": "Reaffirmation of the May 2026 guidance."
+    },
+    "LT.NS-020": {
+      "direction": "around",
+      "target": 10,
+      "unit": "% working capital to sales",
+      "status": "pending",
+      "scoring_basis": "FY27 not yet complete"
+    }
+  }
+}
