@@ -10,8 +10,8 @@ from er import (banks, banks_ui, nbfc, data, fetch, guidance, interpret, macro, 
                 reconcile_ui, scores, valuation_ui)
 from er.schema import COLUMNS, LABELS
 
-st.set_page_config(page_title="Equity Research Screener", layout="wide")
-st.title("Equity Research Screener")
+st.set_page_config(page_title="Macro to Margin", layout="wide")
+st.title("Macro to Margin")
 st.caption("Any listed company, top-down and bottom-up: the world and India, then growth, margins, returns, cash, "
            "quality, valuation and how the two views reconcile. Free public data, no upload or login needed. "
            "If a live source fails the app shows the saved copy and says so.")
