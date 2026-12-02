@@ -20,13 +20,18 @@ def test_shipped_reliance_items_validate_and_promoter_row_is_sourced():
 
 
 def test_shipped_tata_steel_and_sun_items_validate_and_promoter_rows_are_sourced():
-    for ticker, promoter in (("TATASTEEL.NS", 33.19), ("SUNPHARMA.NS", 54.5)):
+    # annual-report row (pledge not stated, blank), then the June 2026 filing with pledge, FII and DII
+    for ticker, promoter, later in (("TATASTEEL.NS", 33.19, (32.94, 0.0, 18.27 + 0.63, 14.71 + 9.47 + 0.13 + 1.89)),
+                                    ("SUNPHARMA.NS", 54.5, (54.48, 1.65, 14.15 + 0.39, 12.84 + 7.02 + 0.05 + 1.88))):
         items = quality.load_items(ticker)
         assert {i["type"] for i in items} == set(quality.ITEM_TYPES), ticker
         assert all(quality.validate_item(i) == [] for i in items), ticker
-        last = quality.load_shareholding(ticker).iloc[-1]
-        assert last["promoter_pct"] == promoter and pd.isna(last["pledged_pct_of_promoter"]), ticker
-        assert str(last["source_url"]).startswith("http")
+        sh = quality.load_shareholding(ticker)
+        first, last = sh.iloc[0], sh.iloc[-1]
+        assert first["promoter_pct"] == promoter and pd.isna(first["pledged_pct_of_promoter"]), ticker
+        assert (last["promoter_pct"], last["pledged_pct_of_promoter"]) == later[:2], ticker
+        assert last["fii_pct"] == pytest.approx(later[2]) and last["dii_pct"] == pytest.approx(later[3]), ticker
+        assert all(str(u).startswith("http") for u in sh["source_url"])
 
 
 def test_shipped_britannia_and_ntpc_items_validate_and_missing_data_stays_blank():
@@ -35,7 +40,9 @@ def test_shipped_britannia_and_ntpc_items_validate_and_missing_data_stays_blank(
         assert {i["type"] for i in items} == set(quality.ITEM_TYPES), ticker
         assert all(quality.validate_item(i) == [] for i in items), ticker
     last = quality.load_shareholding("NTPC.NS").iloc[-1]
-    assert last["promoter_pct"] == 51.1 and pd.isna(last["pledged_pct_of_promoter"])
+    assert len(quality.load_shareholding("NTPC.NS")) == 1          # the same-quarter filing replaces the annual-report row
+    assert last["promoter_pct"] == 51.1 and last["pledged_pct_of_promoter"] == 0.0
+    assert last["fii_pct"] == pytest.approx(15.96 + 0.58) and last["dii_pct"] == pytest.approx(17.83 + 8.54 + 0.02 + 2.43)
     assert quality.load_shareholding("BRITANNIA.NS") is None       # the report prints no promoter table: left blank
 
 

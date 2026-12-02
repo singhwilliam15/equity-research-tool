@@ -56,6 +56,8 @@ CASES = {
              381, "As at March 31, 2026, there are matters and/or disputes pending in appeal amounting to", "4,093.71 crore)."),
         ],
         shareholding=dict(date="2026-03-31", promoter_pct=33.19, page=39, anchor="Promoter and Promoter Group 414,35,94,780 33.19", check="33.19"),
+        later=[dict(date="2026-06-30", promoter_pct=32.94, pledged=0.0, fii=18.90, dii=26.20, url="https://www.tatasteel.com/media/26190/tsl-shp-june-30-2026.pdf",
+                    source="Tata Steel shareholding pattern as on 30 Jun 2026 (Reg 31): no promoter shares pledged; FPI Cat I 18.27 + Cat II 0.63; DII = mutual funds 14.71 + insurance 9.47 + banks 0.13 + provident/pension funds 1.89")],
     ),
     "SUNPHARMA.NS": dict(
         pdf=ROOT / "data" / "erp" / "raw" / "SUNPHARMA.NS_2026-03-31_annual_report.pdf", fy="FY2026",
@@ -73,6 +75,8 @@ CASES = {
              201, "c Drug Price Equalisation Account", "3,474.2 3,474.2"),
         ],
         shareholding=dict(date="2026-03-31", promoter_pct=54.5, page=100, anchor="Promoters & Promoter Group 1,307,119,535 54.5", check="54.5"),
+        later=[dict(date="2026-06-30", promoter_pct=54.48, pledged=1.65, fii=14.54, dii=21.79, url="https://sunpharma.com/wp-content/uploads/2026/07/Share-Holding-Pattern_30-June-2026.pdf",
+                    source="Sun Pharma shareholding pattern, quarter ended 30 Jun 2026 (date taken from the company's file name; the filing text does not print it): promoter shares encumbered 21,524,530 = 1.65% of promoter holding; FPI Cat I 14.15 + Cat II 0.39; DII = mutual funds 12.84 + insurance 7.02 + banks 0.05 + provident/pension funds 1.88")],
     ),
     "BRITANNIA.NS": dict(
         pdf=ROOT / "data" / "erp" / "raw" / "BRITANNIA.NS_2026-03-31_annual_report.pdf", fy="FY2026",
@@ -103,6 +107,8 @@ CASES = {
              165, "Claims by government agencies / others", "1,320.02 1,109.63"),
         ],
         shareholding=dict(date="2026-03-31", promoter_pct=51.10, page=84, anchor="Promoters 4,95,53,46,251 51.10", check="51.10"),
+        later=[dict(date="2026-03-31", promoter_pct=51.10, pledged=0.0, fii=16.54, dii=28.82, url="https://ntpc.co.in/sites/default/files/compliances-reports/Shareholding%20Pattern_Website.pdf",
+                    source="NTPC shareholding pattern as on 31 Mar 2026 (Reg 31, BSE XBRL print of 15 Apr 2026): no promoter shares pledged or encumbered; FPI Cat I 15.96 + Cat II 0.58; DII = mutual funds 17.83 + insurance 8.54 + banks 0.02 + provident/pension funds 2.43. The company's file is a rolling one and may be replaced by a later quarter")],
     ),
     "ASIANPAINT.NS": dict(
         pdf=ROOT / "data" / "erp" / "raw" / "ASIANPAINT.NS_2026-03-31_annual_report.pdf", fy="FY2026",
@@ -230,7 +236,7 @@ def main(ticker: str) -> None:
     sh.mkdir(parents=True, exist_ok=True)
     row = (f"{s['date']},{s['promoter_pct']},,,,\"{c['src']}, page {s['page']} (distribution of shareholding as on 31 March 2026; "
            f"pledge and FII/DII split not stated)\",{c['url']},{date.today().isoformat()}")
-    rows = [row]
+    rows = [] if any(l["date"] == s["date"] for l in c.get("later", [])) else [row]
     for later in c.get("later", []):                  # later quarters, read from the exchange shareholding-pattern filing
         vals = [later["date"], later["promoter_pct"], later["pledged"], later["fii"], later["dii"]]
         rows.append(",".join("" if v is None else str(v) for v in vals) + f',"{later["source"]}",{later["url"]},{date.today().isoformat()}')
