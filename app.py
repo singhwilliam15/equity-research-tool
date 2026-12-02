@@ -404,8 +404,8 @@ with st.expander("About, data sources and limits"):
         "**Sources:** company financials and prices from Yahoo Finance (via yfinance); GDP and external data from the "
         "World Bank; rates and reserves from FRED; Indian releases (IIP, CPI, GST and similar) and geopolitical flags "
         "are hand-entered with links in the repository; guidance records come from official earnings-call transcripts.\n\n"
-        "**Limits:** Yahoo gives about four years of statements and can mislabel lines for Indian companies. Banks and "
-        "NBFCs need a different framework that is not built yet. Several Indian monthly indicators have no free "
+        "**Limits:** Yahoo gives about four years of statements and can mislabel lines for Indian companies. "
+        "Several Indian monthly indicators have no free "
         "automated feed and show \"No data yet\" until they are added. Guidance coverage is a first batch only. "
         "Scores, correlations and sector maps are screens that raise questions, not answers. Always check numbers "
         "against the company's filings.")

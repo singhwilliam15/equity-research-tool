@@ -1,9 +1,11 @@
 # Macro to Margin
 
+<!-- LIVE APP LINK -->
+
 Macro to Margin is a Streamlit app that screens any listed company: growth, margins, ROE and ROCE (with DuPont), cash flow and leverage, valuation (multiples and a two-stage DCF with sensitivity) and peer comparison. Built to follow the analysis steps used in the auto sector report: measure, find the driver, test the cause, then check whether the price already reflects it.
 
 ## Project brief
-See `CLAUDE.md` for the full scope, rules and build phases. Paste `BUILD_PROMPT.md` into Claude Code to start.
+See `CLAUDE.md` for the full scope, rules and build phases.
 
 ## Run it
 
@@ -45,7 +47,7 @@ The red-flag list is a prompt for questions, not a verdict.
 ## Valuation (Phase 2)
 
 The Valuation tab has five parts, each showing its source and date:
-1. **Discount rate** = India 10-year G-sec yield + beta x equity risk premium, all editable. The yield is a dated reading stored in `data/snapshots/macro/valuation_inputs.json` (Phase 3 will fetch it live). Beta is calculated from 5 years of weekly returns against the Nifty 50, not taken from Yahoo's beta field.
+1. **Discount rate** = India 10-year G-sec yield + beta x equity risk premium, all editable. The yield is a dated reading stored in `data/snapshots/macro/valuation_inputs.json`. Beta is calculated from 5 years of weekly returns against the Nifty 50, not taken from Yahoo's beta field.
 2. **Multiples**: P/E, P/B, P/S, EV/EBITDA, EV/Sales, EV/EBIT now, against the company's own year-end history (split-adjusted) and optional peers.
 3. **Scenario DCF**: bear, base, bull and a management-guided case, each with its own growth, margin, capex, depreciation, working capital, discount rate and terminal growth, plus a discount-rate x terminal-growth grid. Starting values come from fixed rules on the company's own history and are meant to be overwritten. The guided case needs a cited source before it appears on the football field.
 4. **Reverse view**: the revenue growth the current price needs, holding the base-case drivers fixed.
@@ -146,12 +148,11 @@ python -m pytest
 
 Every ratio and score is tested against a value calculated by hand (see the docstring in `tests/test_phase1.py`).
 
-## Deploy (free)
-
-Push to a public GitHub repo, then on https://share.streamlit.io choose "New app", pick the repo, branch `main`, main file `app.py`. No secrets are needed.
-
 ## Limits
 
-- Banks and financial companies need different metrics (NIM, GNPA, capital ratios); this screener is for non-financial companies.
+- Banks, NBFCs and other financial companies are covered by their own views: see "Financial companies are treated separately" above.
 - ROE here uses book equity and reported net income, with no adjustment for one-offs.
 - Live peer comparison depends on Yahoo's coverage for each ticker.
+
+## How this was built
+Designed and specified by William Singh; code written with Claude Code (AI assistance) against the brief in `CLAUDE.md`, with every ratio and valuation function checked by unit tests against hand calculations.
