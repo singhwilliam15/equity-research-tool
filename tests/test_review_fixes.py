@@ -163,3 +163,34 @@ def test_short_term_investments_not_double_counted_with_yahoos_combined_cash_row
                         index=idx).T
     out2 = data.from_yfinance_frames(pd.DataFrame(index=[], columns=idx), bal2, pd.DataFrame(index=[], columns=idx))
     assert out2.loc[2025, "short_term_investments"] == 50
+
+
+# ---------------------------------------------------------------- step 9: starting scenarios must not collapse
+def _history(n_years, cagr):
+    cols = ["revenue", "ebit", "depreciation", "capex", "current_assets", "current_liabilities", "cash", "inventory",
+            "receivables", "payables", "debt", "equity", "total_assets", "net_income", "interest", "pretax_income", "tax"]
+    df = pd.DataFrame(np.nan, index=range(2026 - n_years + 1, 2027), columns=COLUMNS)
+    df["revenue"] = [1000 * (1 + cagr) ** i for i in range(n_years)]
+    df["ebit"], df["depreciation"], df["capex"] = df["revenue"] * 0.15, df["revenue"] * 0.04, -df["revenue"] * 0.05
+    df["equity"], df["total_assets"] = 500.0, 1000.0
+    return df
+
+
+@pytest.mark.parametrize("n_years, cagr, base, bear, bull", [
+    (4, -0.03, 0.005, -0.025, 0.035),     # short: avg(-3%, 4%) = 0.5%; spread max(0.25%, 3%) = 3%
+    (10, 0.12, 0.12, 0.06, 0.18),         # long: CAGR 12%; spread max(6%, 3%) = 6%
+])
+def test_starting_scenarios_do_not_collapse(n_years, cagr, base, bear, bull):
+    df = _history(n_years, cagr)
+    s = v.starting_scenarios(df, metrics.build(df), discount=0.10, terminal_growth=0.04)
+    assert s["Base"].growth == pytest.approx(base, abs=1e-4)
+    assert s["Bear"].growth == pytest.approx(bear, abs=1e-4)
+    assert s["Bull"].growth == pytest.approx(bull, abs=1e-4)
+    assert s["Bear"].growth < s["Base"].growth < s["Bull"].growth
+
+
+def test_starting_scenario_limits():
+    df = _history(10, 0.30)                                      # CAGR 30% -> base capped at 20%, bull capped at 30%
+    s = v.starting_scenarios(df, metrics.build(df), 0.10, 0.04)
+    assert s["Base"].growth == pytest.approx(0.20) and s["Bull"].growth == pytest.approx(0.30)
+    assert s["Bear"].growth == pytest.approx(0.10)               # spread 10%

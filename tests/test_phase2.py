@@ -144,8 +144,9 @@ def test_starting_scenarios_rules():
     m = metrics.build(df)
     s = v.starting_scenarios(df, m, discount=0.12, terminal_growth=0.04)
     base, bear, bull, guided = s["Base"], s["Bear"], s["Bull"], s["Management-guided"]
-    assert base.growth == pytest.approx(0.2)                 # CAGR 1000 -> 1200 over 1 year, at the 20% cap
-    assert bear.growth == pytest.approx(0.1) and bull.growth == pytest.approx(0.25)
+    # CAGR 1000 -> 1200 over 1 year = 20%; only 2 years of history (< 7), so base = average(20%, terminal 4%) = 12%
+    assert base.growth == pytest.approx(0.12)
+    assert bear.growth == pytest.approx(0.06) and bull.growth == pytest.approx(0.18)    # spread = max(0.5 x 12%, 3%) = 6%
     assert base.ebit_margin == pytest.approx(240 / 1200)
     assert bear.ebit_margin == pytest.approx(0.18) and bull.ebit_margin == pytest.approx(0.22)
     assert base.capex_pct == pytest.approx((120 / 1000 + 150 / 1200) / 2)

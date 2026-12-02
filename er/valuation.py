@@ -348,14 +348,24 @@ def starting_scenarios(df: pd.DataFrame, m: pd.DataFrame, discount: float, termi
     """Bear / base / bull starting points derived from the company's own history by fixed rules.
 
     These are prompts for the analyst to overwrite, not forecasts. Rules:
-      base  = historical revenue CAGR (capped 0-20%), latest EBIT margin, 3-yr average capex and depreciation
-      bear  = half the growth, margin 2 points lower, discount +1 point, terminal growth -0.5 point
-      bull  = 1.25x growth, margin 2 points higher, discount -1 point, terminal growth +0.5 point
+      base  = historical revenue CAGR clamped to 0-20% when there are 7 or more years of revenue; with fewer years
+              the CAGR is averaged with the terminal growth rate first (a short history is pulled toward long-run
+              growth), then clamped the same way. Latest EBIT margin, 3-yr average capex and depreciation.
+      spread = max(0.5 x |base growth|, 3 points)
+      bear  = base growth - spread (floor -5%), margin 2 points lower, discount +1 point, terminal growth -0.5 point
+      bull  = base growth + spread (cap 30%), margin 2 points higher, discount -1 point, terminal growth +0.5 point
     Items the history cannot supply (working capital) start at 0 and are shown as such.
     """
     from .metrics import cagr
     g = cagr(df["revenue"])
-    g = 0.08 if pd.isna(g) else min(max(g, 0.0), 0.20)
+    n_years = int(df["revenue"].notna().sum())
+    if pd.isna(g):
+        g = 0.08
+    else:
+        if n_years < 7:
+            g = (g + terminal_growth) / 2
+        g = min(max(g, 0.0), 0.20)
+    spread = max(0.5 * abs(g), 0.03)
     rev = df["revenue"]
     margin = m["ebit_margin"].dropna().iloc[-1] if m["ebit_margin"].notna().any() else 0.10
     tax = m["tax_rate"].dropna().iloc[-1] if m["tax_rate"].notna().any() else 0.2517
@@ -365,10 +375,10 @@ def starting_scenarios(df: pd.DataFrame, m: pd.DataFrame, discount: float, termi
     capex = 0.05 if pd.isna(capex) else float(capex)
     dep = capex * 0.8 if pd.isna(dep) else float(dep)
     nwc_pct = float(nwc.iloc[-1]) if len(nwc) else 0.0
-    base = Scenario("Base", round(g, 3), float(margin), float(tax), dep, capex, nwc_pct, discount, terminal_growth)
-    bear = replace(base, name="Bear", growth=round(g * 0.5, 3), ebit_margin=max(margin - 0.02, 0.0),
+    base = Scenario("Base", round(g, 4), float(margin), float(tax), dep, capex, nwc_pct, discount, terminal_growth)
+    bear = replace(base, name="Bear", growth=round(max(g - spread, -0.05), 4), ebit_margin=max(margin - 0.02, 0.0),
                    discount=discount + 0.01, terminal_growth=max(terminal_growth - 0.005, 0.0))
-    bull = replace(base, name="Bull", growth=round(min(g * 1.25, 0.30), 3), ebit_margin=margin + 0.02,
+    bull = replace(base, name="Bull", growth=round(min(g + spread, 0.30), 4), ebit_margin=margin + 0.02,
                    discount=max(discount - 0.01, terminal_growth + 0.01), terminal_growth=terminal_growth + 0.005)
     guided = replace(base, name="Management-guided")
     return {"Bear": bear, "Base": base, "Bull": bull, "Management-guided": guided}

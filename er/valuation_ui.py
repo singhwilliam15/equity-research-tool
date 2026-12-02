@@ -222,9 +222,13 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
     # ------------------------------------------------------------ scenario DCF
     st.subheader("3. Scenario DCF: bear, base, bull and management-guided")
     defaults = v.starting_scenarios(df, m, disc, 0.04)
+    n_rev = int(df["revenue"].notna().sum())
     st.caption("Starting points come from fixed rules on the company's own history (see the Data tab): base = "
-               "historical revenue CAGR (capped at 20%) and latest EBIT margin; bear = half the growth and a 2-point "
-               "lower margin; bull = 1.25x the growth and a 2-point higher margin. Overwrite them with your view.")
+               "historical revenue CAGR (held between 0% and 20%) and latest EBIT margin; bear and bull = base growth "
+               "minus or plus a spread of half the base growth (at least 3 points), with a margin 2 points lower or higher. "
+               "Overwrite them with your view."
+               + (f" Short history ({n_rev} years): base growth is pulled toward long-run growth. Load a 10-year history "
+                  "(see the README, data/history) to rely on the company's own record." if n_rev < 7 else ""))
     years = st.slider("Stage 1 length (years)", 3, 15, 10, key=f"{ticker}_years")
     fade = st.slider("Fade to terminal growth over the last N years", 0, years, min(5, years), key=f"{ticker}_fade",
                      help="Growth stays at the stage-1 rate, then falls in a straight line to terminal growth by the last "
