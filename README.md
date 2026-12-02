@@ -1,6 +1,6 @@
 # Macro to Margin
 
-<!-- LIVE APP LINK -->
+**Live app:** https://macro-to-margin.streamlit.app/
 
 [![tests](https://github.com/singhwilliam15/equity-research-tool/actions/workflows/tests.yml/badge.svg)](https://github.com/singhwilliam15/equity-research-tool/actions/workflows/tests.yml)
 
