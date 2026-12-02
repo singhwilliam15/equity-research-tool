@@ -12,10 +12,10 @@
   "companies": {
     "TITAN.NS": {
       "gold_metal_loans": {
-        "value": null,
-        "fy": "",
-        "source": "",
-        "page": null
+        "value": 16070,
+        "fy": "FY2026 (31 March 2026)",
+        "source": "Titan Company Limited Annual Report 2025-26, consolidated financial statements, note 17.2 Gold on loan (secured 552 + unsecured 15,518 = 16,070 crore; balance sheet line on page 374). Titan's own debt ratios exclude it (page 359)",
+        "page": 424
       }
     },
     "LT.NS": {

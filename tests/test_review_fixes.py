@@ -291,10 +291,15 @@ def test_gold_loans_and_segment_notes_load_from_the_assumptions_file(tmp_path):
     assert c["gold_metal_loans"] is None and c["segment_notes"] == ""
 
 
-def test_shipped_notes_are_present_and_titan_gold_figure_is_left_blank():
+def test_shipped_notes_are_present_and_titan_gold_figure_is_entered():
     assert "L&T Finance" in assumptions.for_company("LT.NS")["segment_notes"]
     assert "CERC" in assumptions.for_company("NTPC.NS")["segment_notes"] or "Regulatory Commission" in assumptions.for_company("NTPC.NS")["segment_notes"]
-    assert assumptions.for_company("TITAN.NS")["gold_metal_loans"] is None      # to be entered from the annual report
+    g = assumptions.for_company("TITAN.NS")["gold_metal_loans"]
+    assert g["value"] == 16070 and g["page"] == 424 and "17.2" in g["source"]      # from the consolidated note, FY2026
+    assert 552 + 15518 == g["value"]                                                # secured + unsecured parts of the note
+    import pandas as pd
+    snap = pd.read_csv("data/snapshots/companies/TITAN.NS.csv").set_index("year").loc[2026]
+    assert snap["debt"] == pytest.approx(11285 + 93 + 461 + 2712 + 16070)           # Yahoo's total debt does include the gold loan
 
 
 # ---------------------------------------------------------------- step 12: India macro sources
