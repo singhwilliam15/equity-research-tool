@@ -256,3 +256,42 @@ def test_history_template_has_the_right_shape():
     assert list(t["year"]) == list(range(2016, 2023))
     assert t["source"].iloc[0] == "Annual report FY2016, consolidated" and (t["as_of"] == "").all()
     assert t[COLUMNS].isna().all().all() and set(t["unit"]) == {"Rs crore"}
+
+
+# ---------------------------------------------------------------- step 11: sector treatments
+from er import assumptions
+from tests.test_phase1 import frame as _frame1
+
+
+def test_debt_to_equity_excluding_gold_metal_loans():
+    df = _frame1(debt=500.0, equity=400.0)
+    ex = metrics.debt_to_equity_ex_gold(df, 300.0)
+    assert ex.iloc[-1] == pytest.approx(0.5)                         # (500 - 300) / 400
+    assert ex.iloc[:-1].isna().all()                                 # a single year's figure: earlier years stay blank
+    assert metrics.debt_to_equity_ex_gold(df, 0.0).isna().all()
+
+
+def test_debt_flag_does_not_fire_on_gold_loans_alone():
+    df = _frame1(debt=500.0, equity=400.0)
+    m = metrics.build(df)
+    assert any("Debt is higher than equity" in f for f in metrics.red_flags(df, m))                  # 500/400 = 1.25x
+    assert not any("Debt is higher than equity" in f for f in metrics.red_flags(df, m, 300.0))      # 200/400 = 0.5x
+    assert any("Debt is higher than equity" in f for f in metrics.red_flags(df, m, 50.0))           # 450/400 = 1.125x still fires
+
+
+def test_gold_loans_and_segment_notes_load_from_the_assumptions_file(tmp_path):
+    import json
+    p = tmp_path / "a.json"
+    p.write_text(json.dumps({"default_erp": {"value": 0.055}, "companies": {
+        "A.NS": {"gold_metal_loans": {"value": None, "fy": "", "source": "", "page": None}, "segment_notes": "note"},
+        "B.NS": {"gold_metal_loans": {"value": 300, "fy": "FY2026", "source": "Annual report, borrowings note", "page": 400}}}}))
+    a, b, c = (assumptions.for_company(t, p) for t in ("A.NS", "B.NS", "C.NS"))
+    assert a["gold_metal_loans"] is None and a["segment_notes"] == "note"      # blank value = nothing entered
+    assert b["gold_metal_loans"]["value"] == 300 and b["gold_metal_loans"]["page"] == 400
+    assert c["gold_metal_loans"] is None and c["segment_notes"] == ""
+
+
+def test_shipped_notes_are_present_and_titan_gold_figure_is_left_blank():
+    assert "L&T Finance" in assumptions.for_company("LT.NS")["segment_notes"]
+    assert "CERC" in assumptions.for_company("NTPC.NS")["segment_notes"] or "Regulatory Commission" in assumptions.for_company("NTPC.NS")["segment_notes"]
+    assert assumptions.for_company("TITAN.NS")["gold_metal_loans"] is None      # to be entered from the annual report

@@ -6,7 +6,7 @@ import streamlit as st
 
 from contextlib import contextmanager
 
-from er import (banks, banks_ui, nbfc, data, fetch, guidance, interpret, macro, macro_ui, metrics, quality, quality_ui, reconcile,
+from er import (assumptions, banks, banks_ui, nbfc, data, fetch, guidance, interpret, macro, macro_ui, metrics, quality, quality_ui, reconcile,
                 reconcile_ui, scores, valuation_ui)
 from er.schema import COLUMNS, LABELS
 
@@ -124,6 +124,7 @@ df = df.dropna(how="all")
 if up_df is not None:
     source = f"{source} + uploaded file (upload wins)" if live_df is not None else "uploaded file"
 m = metrics.build(df)
+_ca = assumptions.for_company(ticker) if ticker else assumptions.for_company("UPLOAD")
 name = info.get("longName") or ticker or "Uploaded company"
 sector = info.get("sector")
 SRC = f"Source: {source}, as of {as_of}. Units: {unit}. Fiscal years {int(df.index[0])} to {int(df.index[-1])}."
@@ -178,8 +179,10 @@ with T['Overview'], guard('Overview'):
     elif CATEGORY in ("capital_markets", "other_financial"):
         st.warning("This is a financial company that is neither a bank, an NBFC nor an insurer. Industrial ratios "
                    "such as ROCE and working-capital days may not mean much for it; read them with care.")
+    if _ca["segment_notes"]:
+        st.info(_ca["segment_notes"])
     st.markdown("**Things to check**")
-    flags = metrics.red_flags(df, m)
+    flags = metrics.red_flags(df, m, (_ca["gold_metal_loans"] or {}).get("value", 0.0))
     if flags:
         for f_ in flags:
             st.write("- " + f_)
@@ -253,8 +256,16 @@ with T['Cash and leverage'], guard('Cash and leverage'):
     lev = m[["debt_to_equity", "net_debt_to_ebitda", "interest_cover", "dscr"]].rename(columns={
         "debt_to_equity": "Debt to equity (x)", "net_debt_to_ebitda": "Net debt / EBITDA (x)",
         "interest_cover": "Interest cover (x)", "dscr": "DSCR, approx (x)"})
+    gold = (_ca["gold_metal_loans"] or {}).get("value", 0.0)
+    if gold:
+        lev["Debt to equity excl. gold metal loans (x)"] = metrics.debt_to_equity_ex_gold(df, gold)
     b.markdown("**Leverage**")
     b.dataframe(lev.style.format("{:.2f}"), width="stretch")
+    if gold:
+        gm = _ca["gold_metal_loans"]
+        b.caption(f"Gold metal loans of {gold:,.0f} {unit} ({gm['fy']}, {gm['source']}, page {gm['page']}) are repaid in gold and "
+                  "fund the gold inventory, so they are treated as working capital, not debt, in the extra row, the red "
+                  "flags and the valuation bridge.")
     cq = m[["cfo_to_ebitda", "cfo_to_net_income", "fcf_margin"]].rename(columns={
         "cfo_to_ebitda": "CFO / EBITDA", "cfo_to_net_income": "CFO / net income", "fcf_margin": "FCF margin"})
     wc = m[["debtor_days", "inventory_days", "payable_days", "cash_conversion_cycle"]].rename(columns={

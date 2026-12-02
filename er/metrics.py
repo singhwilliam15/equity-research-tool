@@ -77,7 +77,16 @@ def build(df: pd.DataFrame) -> pd.DataFrame:
     return m
 
 
-def red_flags(df: pd.DataFrame, m: pd.DataFrame) -> list[str]:
+def debt_to_equity_ex_gold(df: pd.DataFrame, gold_metal_loans: float) -> pd.Series:
+    """(Debt - gold metal loans) / equity for the latest year only: the figure is a single year's, so earlier years stay NaN."""
+    out = pd.Series(np.nan, index=df.index, name="debt_to_equity_ex_gold")
+    if gold_metal_loans and gold_metal_loans > 0:
+        out.iloc[-1] = (df["debt"].iloc[-1] - gold_metal_loans) / df["equity"].iloc[-1]
+    return out
+
+
+def red_flags(df: pd.DataFrame, m: pd.DataFrame, gold_metal_loans: float = 0.0) -> list[str]:
+    """Things to check. Gold metal loans (a jeweller's working capital, repaid in gold) are not counted as debt."""
     flags = []
     last3 = m.tail(3)
     if last3["cfo_to_net_income"].mean() < 0.7:
@@ -86,7 +95,10 @@ def red_flags(df: pd.DataFrame, m: pd.DataFrame) -> list[str]:
         flags.append("EBITDA margin is more than 2 points lower than two years ago: find out whether cost, price or mix caused it.")
     if m["interest_cover"].iloc[-1] < 3:
         flags.append("Interest cover is below 3x: earnings cover interest thinly.")
-    if m["debt_to_equity"].iloc[-1] > 1:
+    de = m["debt_to_equity"].iloc[-1]
+    if gold_metal_loans and gold_metal_loans > 0:
+        de = (df["debt"].iloc[-1] - gold_metal_loans) / df["equity"].iloc[-1]
+    if de > 1:
         flags.append("Debt is higher than equity: check refinancing risk and cost of debt.")
     if (m["fcf"].tail(3) < 0).all():
         flags.append("Free cash flow has been negative for three years: growth is being funded from outside.")

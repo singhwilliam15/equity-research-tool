@@ -82,6 +82,16 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
     elif cat in ("capital_markets", "other_financial"):
         st.info("This is a financial company that is not a bank, NBFC or insurer. A cash-flow DCF may still be a poor "
                 "fit; read the multiples first.")
+    ca0 = assumptions.for_company(ticker)
+    if ca0["segment_notes"]:
+        st.info(ca0["segment_notes"])
+    gold = ca0["gold_metal_loans"]
+    if gold:
+        df = df.copy()
+        df.iloc[-1, df.columns.get_loc("debt")] = df["debt"].iloc[-1] - gold["value"]       # working capital, not debt
+        st.caption(f"Gold metal loans of {gold['value']:,.0f} {unit} ({gold['fy']}, {gold['source']}, page {gold['page']}) "
+                   "are taken out of debt in this tab (WACC weights, multiples and the equity bridge): they are repaid in gold "
+                   "and fund the gold inventory, so they behave like working capital.")
     last = df.iloc[-1]
     net_debt = (last["debt"] if pd.notna(last["debt"]) else 0.0) - (last["cash"] if pd.notna(last["cash"]) else 0.0)
     base_rev = last["revenue"]

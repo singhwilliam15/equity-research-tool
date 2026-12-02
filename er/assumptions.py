@@ -47,7 +47,16 @@ def for_company(ticker: str, path: Path | None = None, table=None, mixes: dict |
         "erp": value, "erp_basis": basis, "erp_source": src,
         "beta_override": float(entry["beta"]) if entry.get("beta") is not None else None,
         "rationale": rationale, "source": entry.get("source", ""), "mix": mix,
+        "gold_metal_loans": gold_metal_loans(entry), "segment_notes": entry.get("segment_notes", "") or "",
     }
+
+
+def gold_metal_loans(entry: dict) -> dict | None:
+    """{'value', 'fy', 'source', 'page'} when a figure has been entered (same unit as the statements), else None."""
+    g = entry.get("gold_metal_loans") or {}
+    if g.get("value") is None:
+        return None
+    return {"value": float(g["value"]), "fy": g.get("fy", ""), "source": g.get("source", ""), "page": g.get("page")}
 
 
 def risk_free_policy(path: Path | None = None) -> dict:
