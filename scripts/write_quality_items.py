@@ -39,6 +39,8 @@ CASES = {
              127, "On December 16, 2010, SEBI issued a show cause notice", "reserved the same for judgement."),
         ],
         shareholding=dict(date="2026-03-31", promoter_pct=49.11, page=71, anchor="Total Shareholding of Promoter and Promoter Group", check="49.11%"),
+        later=[dict(date="2026-09-30", promoter_pct=50.44, pledged=0.0, fii=16.50, dii=21.45, url="https://www.ril.com/sites/default/files/2026-10/SHP30092026.pdf",
+                    source="Reliance Industries shareholding pattern as on 30 Sep 2026 (Reg 31): FPI Cat I 15.98 + Cat II 0.52; DII = mutual funds 10.31 + insurance 9.47 + banks 0.05 + provident/pension funds 1.62; no promoter shares encumbered")],
     ),
     "TATASTEEL.NS": dict(
         pdf=ROOT / "data" / "erp" / "raw" / "TATASTEEL.NS_2026-03-31_annual_report.pdf", fy="FY2026",
@@ -74,33 +76,33 @@ CASES = {
     ),
     "BRITANNIA.NS": dict(
         pdf=ROOT / "data" / "erp" / "raw" / "BRITANNIA.NS_2026-03-31_annual_report.pdf", fy="FY2026",
-        src="Britannia Industries Annual Report 2025-26", url="https://www.britannia.co.in/investors",
+        src="Britannia Industries Annual Report 2025-26", url="https://nsearchives.nseindia.com/annual_reports/AR_32044_BRITANNIA_2025_2026_A_8821120_16092026190351.pdf",
         items=[
             ("related_party", "Board states all related-party transactions were at arm's length and none were material",
-             27, "All the Related Party Transactions were in the ordinary course", "during the year."),
+             26, "All the Related Party Transactions were in the ordinary course", "during the year."),
             ("auditor_remark", "Statutory auditors' reports carry no qualification, reservation, adverse remark or disclaimer",
-             28, "The Statutory Auditors have issued their Reports with an unmodified opinion", "for FY 2025-26."),
+             27, "The Statutory Auditors have issued their Reports with an unmodified opinion", "for FY 2025-26."),
             ("auditor_remark", "Key audit matter: litigation and contingent-liability judgements, rated high management judgement",
-             84, "The aforesaid assessment requires the Management to make judgements", "is considered to be high."),
+             83, "The aforesaid assessment requires the Management to make judgements", "is considered to be high."),
             ("contingent_liability", "Standalone: claims not acknowledged as debts Rs 42.20 crore (Rs 12.22 crore a year earlier); bank guarantees Rs 66.47 crore",
-             109, "Claims / demands against the Company not acknowledged as debts", "49.69)"),
+             108, "Claims / demands against the Company not acknowledged as debts", "49.69)"),
         ],
         shareholding=None,
     ),
     "NTPC.NS": dict(
         pdf=ROOT / "data" / "erp" / "raw" / "NTPC.NS_2026-03-31_annual_report.pdf", fy="FY2026",
-        src="NTPC Integrated Annual Report 2025-26", url="https://www.ntpc.co.in/investors",
+        src="NTPC Integrated Annual Report 2025-26", url="https://ntpc.co.in/sites/default/files/annual-report/complete-reports/Annual%20Report%202025-26%20%283%29.pdf",
         items=[
             ("related_party", "Related-party transactions are approved by the Audit Committee, Board or shareholders; details are in the notes to accounts",
-             86, "all related party transactions are approved by the Audit Committee", "Notes to Accounts of the Company."),
+             85, "all related party transactions are approved by the Audit Committee", "Notes to Accounts of the Company."),
             ("auditor_remark", "Statutory auditors issued an unmodified opinion on standalone and consolidated statements",
-             88, "The Statutory Auditors have issued unmodified opinion", "31st March 2026."),
+             87, "The Statutory Auditors have issued unmodified opinion", "31st March 2026."),
             ("auditor_remark", "Emphasis of matter: transfer of coal mining business to wholly owned subsidiary NTPC Mining Limited",
-             173, "Emphasis of Matter We draw attention", "(Refer Note No. 2(h))"),
+             172, "Emphasis of Matter We draw attention", "(Refer Note No. 2(h))"),
             ("contingent_liability", "Standalone: claims by government agencies and others Rs 1,320.02 crore (Rs 1,109.63 crore a year earlier)",
-             166, "Claims by government agencies / others", "1,320.02 1,109.63"),
+             165, "Claims by government agencies / others", "1,320.02 1,109.63"),
         ],
-        shareholding=dict(date="2026-03-31", promoter_pct=51.10, page=85, anchor="Promoters 4,95,53,46,251 51.10", check="51.10"),
+        shareholding=dict(date="2026-03-31", promoter_pct=51.10, page=84, anchor="Promoters 4,95,53,46,251 51.10", check="51.10"),
     ),
     "ASIANPAINT.NS": dict(
         pdf=ROOT / "data" / "erp" / "raw" / "ASIANPAINT.NS_2026-03-31_annual_report.pdf", fy="FY2026",
@@ -118,6 +120,9 @@ CASES = {
              217, "C. During the year, one of the competitors", "Total 488.74 443.61"),
         ],
         shareholding=dict(date="2026-03-31", promoter_pct=52.63, page=153, anchor="Total Shareholding of Promoter(s) and Promoter(s) Group (A) 50,47,85,198 52.63", check="52.63"),
+        later=[dict(date="2026-09-30", promoter_pct=52.65, pledged=10.37, fii=13.76, dii=20.02,
+                    url="https://www.asianpaints.com/content/dam/asianpaints/website/secondary-navigation/investors/shareholding-pattern/2026-2027/Shareholding-Pattern-30th-September-2026.pdf",
+                    source="Asian Paints shareholding pattern as on 30 Sep 2026 (Reg 31): promoter pledged 52,344,227 shares = 10.37% of promoter holding; FPI Cat I 13.47 + Cat II 0.29; DII = mutual funds 9.93 + insurance 9.46 + banks 0.03 + provident/pension funds 0.60")],
     ),
     "HDFCBANK.NS": dict(
         pdf=ROOT / "data" / "banks" / "raw" / "HDFCBANK.NS_2026-03-31_annual_report.pdf", fy="FY2026",
@@ -225,7 +230,11 @@ def main(ticker: str) -> None:
     sh.mkdir(parents=True, exist_ok=True)
     row = (f"{s['date']},{s['promoter_pct']},,,,\"{c['src']}, page {s['page']} (distribution of shareholding as on 31 March 2026; "
            f"pledge and FII/DII split not stated)\",{c['url']},{date.today().isoformat()}")
-    (sh / f"{ticker}.csv").write_text(",".join(quality.SHAREHOLDING_COLUMNS) + "\n" + row + "\n", encoding="utf8")
+    rows = [row]
+    for later in c.get("later", []):                  # later quarters, read from the exchange shareholding-pattern filing
+        vals = [later["date"], later["promoter_pct"], later["pledged"], later["fii"], later["dii"]]
+        rows.append(",".join("" if v is None else str(v) for v in vals) + f',"{later["source"]}",{later["url"]},{date.today().isoformat()}')
+    (sh / f"{ticker}.csv").write_text(",".join(quality.SHAREHOLDING_COLUMNS) + "\n" + "\n".join(rows) + "\n", encoding="utf8")
     print(ticker, len(items), "items;", "promoter", s["promoter_pct"])
 
 

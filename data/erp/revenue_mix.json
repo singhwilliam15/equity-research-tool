@@ -75,8 +75,8 @@
     "global": 1107.92
    },
    "source": "Britannia Industries Annual Report 2025-26, consolidated financial statements, segment information (revenue by geographical market)",
-   "source_url": "https://www.britannia.co.in/investors",
-   "page": 157,
+   "source_url": "https://nsearchives.nseindia.com/annual_reports/AR_32044_BRITANNIA_2025_2026_A_8821120_16092026190351.pdf",
+   "page": 156,
    "quote": "Revenue by Geographical Market (including Other operating revenue) India 18,043.67 16,835.24 Outside India 1,107.92 1,107.43 19,151.59 17,942.67",
    "reviewed_by": "Claude, first-pass; owner check pending",
    "note": "'Outside India' is mapped to the global GDP-weighted average because the report does not name the countries."
@@ -89,8 +89,8 @@
     "global": 1246.74
    },
    "source": "NTPC Integrated Annual Report 2025-26, consolidated financial statements, revenue from contracts with customers by geographical markets",
-   "source_url": "https://www.ntpc.co.in/investors",
-   "page": 256,
+   "source_url": "https://ntpc.co.in/sites/default/files/annual-report/complete-reports/Annual%20Report%202025-26%20%283%29.pdf",
+   "page": 255,
    "quote": "India 1,75,773.99 1,77,024.38 8,453.41 8,160.65 1,84,227.40 1,85,185.03 Outside India - - 1,246.74 959.63 1,246.74 959.63",
    "reviewed_by": "Claude, first-pass; owner check pending",
    "note": "The total column is used. Outside-India revenue (mainly export of energy to Nepal and Bangladesh and consultancy) is mapped to the global GDP-weighted average."

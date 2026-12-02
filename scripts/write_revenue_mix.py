@@ -82,16 +82,16 @@ def other_companies() -> dict:
     out["BRITANNIA.NS"] = dict(
         fy="FY2026 (year to 31 March 2026)", unit="Rs crore", amounts={"india": 18043.67, "global": 1107.92},
         source="Britannia Industries Annual Report 2025-26, consolidated financial statements, segment information (revenue by geographical market)",
-        source_url="https://www.britannia.co.in/investors", page=157,
-        quote=snippet(page_text(raw_pdf("BRITANNIA.NS"), 157), "Revenue by Geographical Market", "19,151.59 17,942.67"),
+        source_url="https://nsearchives.nseindia.com/annual_reports/AR_32044_BRITANNIA_2025_2026_A_8821120_16092026190351.pdf", page=156,
+        quote=snippet(page_text(raw_pdf("BRITANNIA.NS"), 156), "Revenue by Geographical Market", "19,151.59 17,942.67"),
         reviewed_by=OWNER,
         note="'Outside India' is mapped to the global GDP-weighted average because the report does not name the countries.")
     # NTPC: consolidated, disaggregation of revenue by geographical market (Rs crore, total column)
     out["NTPC.NS"] = dict(
         fy="FY2026 (year to 31 March 2026)", unit="Rs crore", amounts={"india": 184227.40, "global": 1246.74},
         source="NTPC Integrated Annual Report 2025-26, consolidated financial statements, revenue from contracts with customers by geographical markets",
-        source_url="https://www.ntpc.co.in/investors", page=256,
-        quote=snippet(page_text(raw_pdf("NTPC.NS"), 256), "India 1,75,773.99", "Outside India - - 1,246.74 959.63 1,246.74 959.63"),
+        source_url="https://ntpc.co.in/sites/default/files/annual-report/complete-reports/Annual%20Report%202025-26%20%283%29.pdf", page=255,
+        quote=snippet(page_text(raw_pdf("NTPC.NS"), 255), "India 1,75,773.99", "Outside India - - 1,246.74 959.63 1,246.74 959.63"),
         reviewed_by=OWNER,
         note="The total column is used. Outside-India revenue (mainly export of energy to Nepal and Bangladesh and consultancy) is "
              "mapped to the global GDP-weighted average.")

@@ -1,5 +1,6 @@
 """Shipped quality data checks (offline)."""
 import pandas as pd
+import pytest
 
 from er import quality
 
@@ -11,9 +12,11 @@ def test_shipped_reliance_items_validate_and_promoter_row_is_sourced():
     assert {i["type"] for i in items} == set(quality.ITEM_TYPES)
     assert all(quality.validate_item(i) == [] for i in items)
     sh = quality.load_shareholding("RELIANCE.NS")
-    last = sh.iloc[-1]
-    assert last["promoter_pct"] == 49.11 and pd.isna(last["pledged_pct_of_promoter"])   # pledge not stated, left blank
-    assert str(last["source_url"]).startswith("http")
+    mar, sep = sh.iloc[0], sh.iloc[-1]
+    assert mar["promoter_pct"] == 49.11 and pd.isna(mar["pledged_pct_of_promoter"])     # annual report: pledge not stated, left blank
+    assert sep["promoter_pct"] == 50.44 and sep["pledged_pct_of_promoter"] == 0.0       # Sep 2026 filing: no promoter shares encumbered
+    assert sep["fii_pct"] == pytest.approx(15.98 + 0.52) and sep["dii_pct"] == pytest.approx(10.31 + 9.47 + 0.05 + 1.62)
+    assert all(str(u).startswith("http") for u in sh["source_url"])
 
 
 def test_shipped_tata_steel_and_sun_items_validate_and_promoter_rows_are_sourced():
@@ -41,7 +44,9 @@ def test_shipped_asian_paints_and_hdfc_bank_items_validate():
         items = quality.load_items(ticker)
         assert {i["type"] for i in items} == set(quality.ITEM_TYPES), ticker
         assert all(quality.validate_item(i) == [] for i in items), ticker
-    assert quality.load_shareholding("ASIANPAINT.NS").iloc[-1]["promoter_pct"] == 52.63
+    ap = quality.load_shareholding("ASIANPAINT.NS")
+    assert list(ap["promoter_pct"]) == [52.63, 52.65]                # Mar 2026 annual report, then Sep 2026 filing
+    assert ap.iloc[-1]["pledged_pct_of_promoter"] == 10.37 and 52344227 / 504985198 * 100 == pytest.approx(10.37, abs=0.01)
     assert quality.load_shareholding("HDFCBANK.NS") is None       # no promoter holding stated: left blank
 
 
