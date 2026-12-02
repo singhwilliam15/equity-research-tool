@@ -14,7 +14,7 @@ def write(tmp_path, companies=None, default=0.055):
 
 
 def test_company_without_entry_gets_market_default_and_says_so(tmp_path):
-    a = assumptions.for_company("TCS.NS", write(tmp_path))
+    a = assumptions.for_company("NOMIX.NS", write(tmp_path))
     assert a["erp"] == pytest.approx(0.055) and a["erp_basis"] == "market default" and a["beta_override"] is None
 
 
@@ -23,7 +23,7 @@ def test_company_specific_erp_and_beta_override(tmp_path):
     a = assumptions.for_company("tcs.ns", p)
     assert a["erp"] == pytest.approx(0.06) and a["erp_basis"].startswith("company-specific")
     assert a["beta_override"] == pytest.approx(0.9) and a["rationale"] == "Mostly dollar revenue"
-    assert assumptions.for_company("LT.NS", p)["erp_basis"] == "market default"           # others unaffected
+    assert assumptions.for_company("NOMIX.NS", p)["erp_basis"] == "market default"           # others unaffected
 
 
 def test_cost_of_equity_uses_fixed_rf_and_company_beta_and_erp(tmp_path):

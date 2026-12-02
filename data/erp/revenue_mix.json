@@ -94,6 +94,70 @@
    "quote": "India 1,75,773.99 1,77,024.38 8,453.41 8,160.65 1,84,227.40 1,85,185.03 Outside India - - 1,246.74 959.63 1,246.74 959.63",
    "reviewed_by": "Claude, first-pass; owner check pending",
    "note": "The total column is used. Outside-India revenue (mainly export of energy to Nepal and Bangladesh and consultancy) is mapped to the global GDP-weighted average."
+  },
+  "TCS.NS": {
+   "fy": "FY2026 (year to 31 March 2026)",
+   "unit": "Rs crore",
+   "amounts": {
+    "india": 15775,
+    "united_states": 118893,
+    "region_north_america": 16105,
+    "united_kingdom": 46444,
+    "region_western_europe": 41023,
+    "global": 28781
+   },
+   "calculated": {
+    "united_states": "Footnote (1), page 227: revenue in the United States of America Rs 1,18,893 crore (inside Americas 1,34,998)",
+    "region_north_america": "Americas 1,34,998 less United States 1,18,893 = 16,105, the rest of the Americas",
+    "united_kingdom": "Footnote (2), page 227: revenue in the United Kingdom Rs 46,444 crore (inside Europe 87,467)",
+    "region_western_europe": "Europe 87,467 less United Kingdom 46,444 = 41,023, the rest of Europe"
+   },
+   "source": "Tata Consultancy Services Integrated Annual Report 2025-26, consolidated financial statements, segment information, page 226 (geographical revenue by location of customers)",
+   "source_url": "https://www.bseindia.com/xml-data/corpfiling/AttachHis/ad42e748-d73c-4c79-8c52-bcf1b1399bc1.pdf",
+   "page": 226,
+   "quote": "Americas (1) 1,34,998 1,27,870 Europe (2) 87,467 79,487 India 15,775 22,060 Others 28,781 25 907 Total 2,67,021",
+   "reviewed_by": "Claude, first-pass; owner check pending",
+   "note": "The report prints Americas, Europe, India and Others. The US and UK are named in footnotes (page 227); the rest of the Americas is mapped to the North America region average (it also holds Latin America and Canada, so this is a simplification) and the rest of Europe to the Western Europe average. 'Others' is mapped to the global average."
+  },
+  "LT.NS": {
+   "fy": "FY2026 (year to 31 March 2026)",
+   "unit": "Rs crore",
+   "amounts": {
+    "india": 132136.15,
+    "united_states": 37275.84,
+    "saudi_arabia": 72734.71,
+    "united_arab_emirates": 11258.34,
+    "qatar": 7989.22,
+    "oman": 3195.01,
+    "united_kingdom": 2480.38,
+    "uzbekistan": 2234.93,
+    "kuwait": 1986.08,
+    "germany": 1532.22,
+    "australia": 1518.42,
+    "netherlands": 1022.12,
+    "bangladesh": 439.18,
+    "global": 10071.76
+   },
+   "source": "Larsen & Toubro Integrated Annual Report 2025-26, consolidated financial statements, segment information (b) geographical information",
+   "source_url": "https://www.bseindia.com/xml-data/corpfiling/AttachHis/825f9859-e7f2-4e90-8583-01a38850f795.pdf",
+   "page": 684,
+   "quote": "India (i) 132136.15 128168.58 Foreign countries (ii): United States of America 37275.84 33448.58 Kingdom of Saudi Arabia 72734.71 61002.04 United Arab Emirates 11258.34 9469.87 Qatar 7989.22 4160.25 Sultanate of Oman 3195.01 2373.87 United Kingdom 2480.38 2080.87 Uzbekistan 2234.93 64.47 Kuwait 1986.08 1392.57 Germany 1532.22 1336.48 Australia 1518.42 1245.46 Netherland 1022.12 395.55 Bangladesh 439.18 1188.69 Other countries 10071.76 9407.17 Total foreign countries (ii) 153738.21 127565.87 Total (i+ii) 285874.36",
+   "reviewed_by": "Claude, first-pass; owner check pending",
+   "note": "Revenue is by location of the project, except service industries where it is by location of the customer. 'Other countries' is mapped to the global GDP-weighted average."
+  },
+  "TITAN.NS": {
+   "fy": "FY2026 (year to 31 March 2026)",
+   "unit": "Rs crore",
+   "amounts": {
+    "india": 83768,
+    "global": 4368
+   },
+   "source": "Titan Company Limited Annual Report 2025-26, consolidated financial statements, segment information f) geographical information",
+   "source_url": "https://www.titancompany.in/sites/default/files/2026-07/Titan%20AR%202026.pdf",
+   "page": 434,
+   "quote": "f) Geographical information ` in crore For the year ended 31st March 2026 For the year ended 31st March 2025 Revenue (including other income) India 83,768 58,368 Others {refer note (b) below} 4,368 2,574 Total 88,136 60,942",
+   "reviewed_by": "Claude, first-pass; owner check pending",
+   "note": "Revenue includes other income. 'Others' (outside India) is mapped to the global GDP-weighted average because no market outside India is more than 10% of segment revenue, so the report names none."
   }
  }
 }

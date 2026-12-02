@@ -55,7 +55,7 @@ def test_hdfc_erp_comes_from_its_annual_report_revenue_mix():
 
 
 def test_a_company_without_a_saved_mix_is_told_it_uses_the_default():
-    at = open_showcase("LT.NS")
+    at = open_showcase("ASIANPAINT.NS")                       # its report has no geographic split
     e = next(n for n in at.number_input if n.label.startswith("Equity risk premium"))
     assert e.value == pytest.approx(5.5)
     assert [i for i in at.info if "not specific to this company" in i.value]

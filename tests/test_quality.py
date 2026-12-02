@@ -43,3 +43,14 @@ def test_shipped_asian_paints_and_hdfc_bank_items_validate():
         assert all(quality.validate_item(i) == [] for i in items), ticker
     assert quality.load_shareholding("ASIANPAINT.NS").iloc[-1]["promoter_pct"] == 52.63
     assert quality.load_shareholding("HDFCBANK.NS") is None       # no promoter holding stated: left blank
+
+
+def test_shipped_tcs_lt_and_titan_items_validate():
+    for ticker in ("TCS.NS", "LT.NS", "TITAN.NS"):
+        items = quality.load_items(ticker)
+        assert {i["type"] for i in items} == set(quality.ITEM_TYPES), ticker
+        assert all(quality.validate_item(i) == [] for i in items), ticker
+    promoter = lambda t: quality.load_shareholding(t).iloc[-1]["promoter_pct"]
+    assert promoter("TCS.NS") == 71.77
+    assert promoter("TITAN.NS") == 48.72                           # 27.88 (TIDCO) + 20.84 (Tata Sons)
+    assert promoter("LT.NS") == 0.0                                # the report states the promoter holding is Nil

@@ -22,8 +22,9 @@ HDFC_AR = ROOT / "data" / "banks" / "raw" / "HDFCBANK.NS_2026-03-31_annual_repor
 AR_URL = "https://www.hdfc.bank.in/about-us/investor-relations/annual-reports"
 
 
-def page_text(pdf: Path, page: int) -> str:
-    return re.sub(r"\s+", " ", PdfReader(pdf).pages[page - 1].extract_text() or "")
+def page_text(pdf: Path, page: int, layout: bool = False) -> str:
+    pg = PdfReader(pdf).pages[page - 1]
+    return re.sub(r"\s+", " ", (pg.extract_text(extraction_mode="layout") if layout else pg.extract_text()) or "")
 
 
 def snippet(text: str, start: str, end: str) -> str:
@@ -94,6 +95,43 @@ def other_companies() -> dict:
         reviewed_by=OWNER,
         note="The total column is used. Outside-India revenue (mainly export of energy to Nepal and Bangladesh and consultancy) is "
              "mapped to the global GDP-weighted average.")
+    # TCS: consolidated segment information, revenue by location of customers (Rs crore)
+    out["TCS.NS"] = dict(
+        fy="FY2026 (year to 31 March 2026)", unit="Rs crore",
+        amounts={"india": 15775, "united_states": 118893, "region_north_america": 134998 - 118893,
+                 "united_kingdom": 46444, "region_western_europe": 87467 - 46444, "global": 28781},
+        calculated={"united_states": "Footnote (1), page 227: revenue in the United States of America Rs 1,18,893 crore (inside Americas 1,34,998)",
+                    "region_north_america": "Americas 1,34,998 less United States 1,18,893 = 16,105, the rest of the Americas",
+                    "united_kingdom": "Footnote (2), page 227: revenue in the United Kingdom Rs 46,444 crore (inside Europe 87,467)",
+                    "region_western_europe": "Europe 87,467 less United Kingdom 46,444 = 41,023, the rest of Europe"},
+        source="Tata Consultancy Services Integrated Annual Report 2025-26, consolidated financial statements, segment information, page 226 (geographical revenue by location of customers)",
+        source_url="https://www.bseindia.com/xml-data/corpfiling/AttachHis/ad42e748-d73c-4c79-8c52-bcf1b1399bc1.pdf", page=226,
+        quote=snippet(page_text(raw_pdf("TCS.NS"), 226, layout=True), "Americas (1) 1,34,998", "Total 2,67,021"),
+        reviewed_by=OWNER,
+        note="The report prints Americas, Europe, India and Others. The US and UK are named in footnotes (page 227); the rest of the "
+             "Americas is mapped to the North America region average (it also holds Latin America and Canada, so this is a simplification) and "
+             "the rest of Europe to the Western Europe average. 'Others' is mapped to the global average.")
+    # L&T: consolidated segment note, geographical information (revenue by location of project, Rs crore)
+    out["LT.NS"] = dict(
+        fy="FY2026 (year to 31 March 2026)", unit="Rs crore",
+        amounts={"india": 132136.15, "united_states": 37275.84, "saudi_arabia": 72734.71, "united_arab_emirates": 11258.34,
+                 "qatar": 7989.22, "oman": 3195.01, "united_kingdom": 2480.38, "uzbekistan": 2234.93, "kuwait": 1986.08,
+                 "germany": 1532.22, "australia": 1518.42, "netherlands": 1022.12, "bangladesh": 439.18, "global": 10071.76},
+        source="Larsen & Toubro Integrated Annual Report 2025-26, consolidated financial statements, segment information (b) geographical information",
+        source_url="https://www.bseindia.com/xml-data/corpfiling/AttachHis/825f9859-e7f2-4e90-8583-01a38850f795.pdf", page=684,
+        quote=snippet(page_text(raw_pdf("LT.NS"), 684), "India (i) 132136.15", "Total (i+ii) 285874.36"),
+        reviewed_by=OWNER,
+        note="Revenue is by location of the project, except service industries where it is by location of the customer. "
+             "'Other countries' is mapped to the global GDP-weighted average.")
+    # Titan: consolidated segment note f), geographical information (revenue including other income, Rs crore)
+    out["TITAN.NS"] = dict(
+        fy="FY2026 (year to 31 March 2026)", unit="Rs crore", amounts={"india": 83768, "global": 4368},
+        source="Titan Company Limited Annual Report 2025-26, consolidated financial statements, segment information f) geographical information",
+        source_url="https://www.titancompany.in/sites/default/files/2026-07/Titan%20AR%202026.pdf", page=434,
+        quote=snippet(page_text(raw_pdf("TITAN.NS"), 434), "f) Geographical information", "Total 88,136 60,942"),
+        reviewed_by=OWNER,
+        note="Revenue includes other income. 'Others' (outside India) is mapped to the global GDP-weighted average because no market "
+             "outside India is more than 10% of segment revenue, so the report names none.")
     return out
 
 

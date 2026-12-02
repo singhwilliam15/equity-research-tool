@@ -108,7 +108,7 @@ def test_shipped_hdfc_revenue_mix_is_sourced_and_gives_the_expected_erp():
     assert r["erp"] == pytest.approx(s * t.loc["india", "total_erp"] + (1 - s) * t.loc["global", "total_erp"])
     assert t.loc["global", "total_erp"] < r["erp"] < t.loc["india", "total_erp"]
     assert assumptions.for_company("HDFCBANK.NS")["erp_basis"].startswith("revenue-weighted")
-    assert assumptions.for_company("LT.NS")["erp_basis"] == "market default"                # no annual report mix saved yet
+    assert assumptions.for_company("NOMIX.NS")["erp_basis"] == "market default"             # no annual report mix saved
 
 
 def test_a_calculated_remainder_is_allowed_only_when_its_working_is_written_down():
@@ -132,3 +132,19 @@ def test_shipped_annual_report_mixes_validate_and_match_the_printed_totals():
     assert sum(mixes["NTPC.NS"]["amounts"].values()) == pytest.approx(185474.14, abs=0.01)
     assert erp.company_erp("SUNPHARMA.NS", t, mixes)["erp"] < erp.company_erp("NTPC.NS", t, mixes)["erp"]   # abroad-heavy < domestic
     assert assumptions.for_company("ASIANPAINT.NS")["erp_basis"] == "market default"           # report has no geographic split
+
+
+def test_shipped_tcs_lt_titan_mixes_validate_and_match_the_printed_totals():
+    t, mixes = erp.load_table(), erp.load_mixes()
+    for k in ("TCS.NS", "LT.NS", "TITAN.NS"):
+        assert erp.validate_entry(mixes[k], t) == [], k
+        assert assumptions.for_company(k)["erp_basis"].startswith("revenue-weighted"), k
+    assert sum(mixes["TCS.NS"]["amounts"].values()) == pytest.approx(267021)                  # consolidated revenue, p226
+    assert sum(mixes["LT.NS"]["amounts"].values()) == pytest.approx(285874.36, abs=0.01)      # p684
+    assert sum(mixes["TITAN.NS"]["amounts"].values()) == pytest.approx(88136)                 # p434
+    # TCS: 118,893 US + 16,105 rest of Americas = Americas 1,34,998; 46,444 UK + 41,023 = Europe 87,467
+    a = mixes["TCS.NS"]["amounts"]
+    assert a["united_states"] + a["region_north_america"] == 134998 and a["united_kingdom"] + a["region_western_europe"] == 87467
+    # an exporter earns a lower premium than a domestic company
+    r = lambda k: erp.company_erp(k, t, mixes)["erp"]
+    assert r("TCS.NS") < r("LT.NS") < r("TITAN.NS")
