@@ -34,3 +34,12 @@ def test_shipped_britannia_and_ntpc_items_validate_and_missing_data_stays_blank(
     last = quality.load_shareholding("NTPC.NS").iloc[-1]
     assert last["promoter_pct"] == 51.1 and pd.isna(last["pledged_pct_of_promoter"])
     assert quality.load_shareholding("BRITANNIA.NS") is None       # the report prints no promoter table: left blank
+
+
+def test_shipped_asian_paints_and_hdfc_bank_items_validate():
+    for ticker in ("ASIANPAINT.NS", "HDFCBANK.NS"):
+        items = quality.load_items(ticker)
+        assert {i["type"] for i in items} == set(quality.ITEM_TYPES), ticker
+        assert all(quality.validate_item(i) == [] for i in items), ticker
+    assert quality.load_shareholding("ASIANPAINT.NS").iloc[-1]["promoter_pct"] == 52.63
+    assert quality.load_shareholding("HDFCBANK.NS") is None       # no promoter holding stated: left blank

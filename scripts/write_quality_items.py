@@ -102,6 +102,38 @@ CASES = {
         ],
         shareholding=dict(date="2026-03-31", promoter_pct=51.10, page=85, anchor="Promoters 4,95,53,46,251 51.10", check="51.10"),
     ),
+    "ASIANPAINT.NS": dict(
+        pdf=ROOT / "data" / "erp" / "raw" / "ASIANPAINT.NS_2026-03-31_annual_report.pdf", fy="FY2026",
+        src="Asian Paints Integrated Annual Report 2025-26", url="https://www.asianpaints.com/investors",
+        items=[
+            ("related_party", "Board states no materially significant related-party transactions with a potential conflict of interest",
+             115, "There are no materially significant related party transactions", "at large."),
+            ("auditor_remark", "Statutory auditor issued an unmodified opinion on the FY2026 financial statements",
+             113, "has issued an unmodified opinion on the financial statements", "for the financial year 2025-26"),
+            ("auditor_remark", "Key audit matter: revenue recognition, cut-off risk",
+             180, "Revenue recognition (Refer note 1.4(e) and 22A", "cut- off can result in material misstatement of results for the year."),
+            ("contingent_liability", "Standalone: income-tax disputes under appeal Rs 156.62 crore (Rs 112.99 crore a year earlier)",
+             217, "Income Tax 156.62 112.99", "112.99"),
+            ("contingent_liability", "Standalone: Competition Commission of India complaint on alleged abuse of dominance, financial impact not estimable; total contingent liabilities Rs 488.74 crore",
+             217, "C. During the year, one of the competitors", "Total 488.74 443.61"),
+        ],
+        shareholding=dict(date="2026-03-31", promoter_pct=52.63, page=153, anchor="Total Shareholding of Promoter(s) and Promoter(s) Group (A) 50,47,85,198 52.63", check="52.63"),
+    ),
+    "HDFCBANK.NS": dict(
+        pdf=ROOT / "data" / "banks" / "raw" / "HDFCBANK.NS_2026-03-31_annual_report.pdf", fy="FY2026",
+        src="HDFC Bank Integrated Annual Report 2025-26", url="https://www.hdfc.bank.in/about-us/investor-relations/annual-reports",
+        items=[
+            ("related_party", "Bank states no materially significant related-party transactions with a potential conflict; all were placed before the Audit Committee",
+             364, "the Bank has not entered into any materially significant related party transactions", "for approval."),
+            ("auditor_remark", "Auditors' report for FY2026 carries no qualifications, reservations or adverse remarks",
+             310, "The Auditor's Report for the FY 2025-26 does not contain any qualifications", "adverse remarks."),
+            ("auditor_remark", "Key audit matter: identification of non-performing advances and provisioning; gross NPA Rs 34,061.19 crore, contingent provision Rs 15,675.72 crore",
+             370, "Identification of Non-performing Advances", "15,675.72 crore"),
+            ("contingent_liability", "Standalone: tax claims not acknowledged as debts, appeals pending; Bank expects a favourable outcome (no amount in this description)",
+             478, "Claims against the Bank not acknowledged as debts", "taxation laws."),
+        ],
+        shareholding=None,
+    ),
 }
 
 
@@ -134,7 +166,7 @@ def main(ticker: str) -> None:
     (out / f"{ticker}.json").write_text(json.dumps({"items": items}, indent=1, ensure_ascii=False), encoding="utf8")
     s = c["shareholding"]
     if s is None:
-        print(ticker, len(items), "items; no promoter holding table in the report, left blank")
+        print(ticker, len(items), "items; no promoter holding is stated in the report, left blank")
         return
     sq = squash(pages[s["page"] - 1])
     assert squash(s["anchor"]) in sq and s["check"] in sq
