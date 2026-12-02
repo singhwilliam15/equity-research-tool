@@ -17,6 +17,34 @@ def discount_rate(risk_free: float, beta: float, erp: float) -> float:
     return risk_free + beta * erp
 
 
+def cost_of_debt(interest: float, debt_now: float, debt_prev: float | None = None) -> float:
+    """Pre-tax cost of debt = interest expense / average debt (closing debt if there is no earlier year).
+
+    NaN if interest is missing or average debt is about zero, rather than a shaky number.
+    """
+    if interest is None or pd.isna(interest) or pd.isna(debt_now):
+        return float("nan")
+    avg = debt_now if debt_prev is None or pd.isna(debt_prev) else (debt_now + debt_prev) / 2
+    if avg <= 1e-9:
+        return float("nan")
+    return abs(float(interest)) / float(avg)
+
+
+def wacc(ke: float, kd_pre_tax: float, tax: float, equity_value: float, debt_value: float) -> dict:
+    """WACC = E/(D+E) x ke + D/(D+E) x kd x (1 - tax).
+
+    Returns {"wacc", "we", "wd", "kd_after_tax", "note"}. With no debt, or no usable cost of debt, WACC = ke,
+    wd = 0 and the note says why.
+    """
+    kd_after = kd_pre_tax * (1 - tax) if pd.notna(kd_pre_tax) else float("nan")
+    if pd.isna(kd_pre_tax) or pd.isna(debt_value) or debt_value <= 0 or pd.isna(equity_value) or equity_value + debt_value <= 0:
+        why = ("no debt" if pd.notna(debt_value) and debt_value <= 0 else "cost of debt not available")
+        return {"wacc": ke, "we": 1.0, "wd": 0.0, "kd_after_tax": kd_after, "note": f"WACC = cost of equity ({why})."}
+    total = equity_value + debt_value
+    we, wd = equity_value / total, debt_value / total
+    return {"wacc": we * ke + wd * kd_after, "we": we, "wd": wd, "kd_after_tax": kd_after, "note": ""}
+
+
 def beta_from_prices(stock: pd.Series, index: pd.Series, min_obs: int = 52) -> float:
     """Beta = covariance(stock, index) / variance(index), from weekly returns.
 

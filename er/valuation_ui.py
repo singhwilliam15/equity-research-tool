@@ -122,8 +122,39 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
     st.caption(f"Risk-free: {rf_text}. The same figure for every company. {beta_basis}. Yahoo's own beta field is "
                f"not used because it is often measured against a US index. ERP: {ca['erp_basis']}"
                + (f" ({ca['erp_source']})" if ca["erp_source"] else "")
-               + ". Cost of equity is used as the discount rate for free cash flow to the firm, which is only a fair "
-                 "shortcut for companies with little debt.")
+               + ("." if is_bank or is_insurer else
+                  ". Free cash flow to the firm is discounted at WACC below, not at the cost of equity alone, because "
+                  "the cash flow belongs to lenders as well as shareholders; using the cost of equity would undervalue "
+                  "companies with debt."))
+    disc = ke                                           # lenders keep the cost of equity (P/B against ROE view)
+    wacc_out = None
+    if not (is_bank or is_insurer):
+        tax_now = m["tax_rate"].dropna().iloc[-1] if m["tax_rate"].notna().any() else 0.2517
+        debt_now = last["debt"] if pd.notna(last["debt"]) else 0.0
+        debt_prev = df["debt"].iloc[-2] if len(df) > 1 else None
+        kd_raw = v.cost_of_debt(last["interest"], debt_now, debt_prev)
+        kd_lo, kd_hi = rf, rf + 0.06
+        kd_default = float(min(max(kd_raw, kd_lo), kd_hi)) if pd.notna(kd_raw) else float("nan")
+        w1, w2, w3, w4 = st.columns(4)
+        kd_in = w1.number_input("Pre-tax cost of debt (%)", 0.0, 30.0, 0.0 if pd.isna(kd_default) else kd_default * 100,
+                                0.25, key=f"{ticker}_kd", help="Interest expense / average debt, shown and editable") / 100
+        kd_used = kd_in if pd.notna(kd_default) or kd_in > 0 else float("nan")
+        wacc_out = v.wacc(ke, kd_used, tax_now, price * shares, debt_now)
+        w2.metric("After-tax cost of debt", _pct(wacc_out["kd_after_tax"]))
+        w3.metric("Weights: equity / debt", f"{wacc_out['we']:.0%} / {wacc_out['wd']:.0%}")
+        w4.metric("WACC (discount rate)", _pct(wacc_out["wacc"]), help="E/(D+E) x cost of equity + D/(D+E) x after-tax cost of debt")
+        disc = wacc_out["wacc"]
+        clamp_txt = ""
+        if pd.notna(kd_raw) and abs(kd_default - kd_raw) > 1e-12:
+            clamp_txt = (f" The raw cost of debt was {kd_raw:.2%}; it is held between the risk-free rate and the risk-free "
+                         f"rate + 6 points ({kd_lo:.2%} to {kd_hi:.2%}), so the default is {kd_default:.2%}.")
+        st.caption(f"WACC: market value of equity = price x shares = {_num(price * shares, 0)} {unit}; debt = latest book "
+                   f"debt {_num(debt_now, 0)} {unit} (book value stands in for market value, which is not free). "
+                   f"Cost of debt = interest {_num(abs(last['interest']) if pd.notna(last['interest']) else float('nan'), 0)} / "
+                   f"average debt over the latest two years ({SRC.strip()[:80]}). Tax = latest effective rate {tax_now:.1%}."
+                   + clamp_txt + (" " + wacc_out["note"] if wacc_out["note"] else "")
+                   + " The Bear, Base and Bull cases start from this WACC, minus or plus 1 point for bull or bear; "
+                     "lenders are not valued this way.")
     if ca["mix"] is not None:
         with st.expander("How this company's equity risk premium is built"):
             parts = pd.DataFrame(ca["mix"]["parts"]).rename(columns={"label": "Region", "share": "Revenue share",
@@ -190,7 +221,7 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
 
     # ------------------------------------------------------------ scenario DCF
     st.subheader("3. Scenario DCF: bear, base, bull and management-guided")
-    defaults = v.starting_scenarios(df, m, ke, 0.04)
+    defaults = v.starting_scenarios(df, m, disc, 0.04)
     st.caption("Starting points come from fixed rules on the company's own history (see the Data tab): base = "
                "historical revenue CAGR (capped at 20%) and latest EBIT margin; bear = half the growth and a 2-point "
                "lower margin; bull = 1.25x the growth and a 2-point higher margin. Overwrite them with your view.")
