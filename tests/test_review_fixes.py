@@ -194,3 +194,65 @@ def test_starting_scenario_limits():
     s = v.starting_scenarios(df, metrics.build(df), 0.10, 0.04)
     assert s["Base"].growth == pytest.approx(0.20) and s["Bull"].growth == pytest.approx(0.30)
     assert s["Bear"].growth == pytest.approx(0.10)               # spread 10%
+
+
+# ---------------------------------------------------------------- step 10: permanent history files
+from er import fetch
+
+
+def _snapshot_frame():
+    df = pd.DataFrame(np.nan, index=[2023, 2024, 2025, 2026], columns=COLUMNS)
+    df["revenue"] = [400.0, 500.0, 600.0, 700.0]
+    return df
+
+
+def _write_history(tmp_path, rows, unit="Rs crore"):
+    cols = ["year", "revenue", "source", "as_of", "unit"]
+    pd.DataFrame([[y, r, f"Annual report FY{y}, consolidated", "2026-12-03", unit] for y, r in rows], columns=cols) \
+        .to_csv(tmp_path / "ABC.NS.csv", index=False)
+
+
+def test_two_year_history_plus_four_year_snapshot_gives_six_years(tmp_path):
+    _write_history(tmp_path, [(2021, 250.0), (2022, 300.0)])
+    hist, desc = fetch.load_history("abc.ns", tmp_path, unit="Rs crore")
+    merged = fetch.merge_history(_snapshot_frame(), hist)
+    assert list(merged.index) == [2021, 2022, 2023, 2024, 2025, 2026]
+    assert merged.loc[2021, "revenue"] == 250 and merged.loc[2026, "revenue"] == 700
+    assert list(merged.columns) == COLUMNS
+    assert "history file data/history/ABC.NS.csv" in desc and "Annual report FY2021, consolidated" in desc
+
+
+def test_snapshot_wins_where_the_history_overlaps(tmp_path):
+    _write_history(tmp_path, [(2022, 300.0), (2023, 999.0)])           # 2023 clashes with the snapshot's 400
+    hist, _ = fetch.load_history("ABC.NS", tmp_path)
+    merged = fetch.merge_history(_snapshot_frame(), hist)
+    assert merged.loc[2023, "revenue"] == 400 and merged.loc[2022, "revenue"] == 300
+
+
+def test_history_in_another_unit_blank_or_missing_files_are_ignored(tmp_path):
+    assert fetch.load_history("NOPE.NS", tmp_path) is None
+    _write_history(tmp_path, [(2022, 300.0)], unit="USD million")
+    assert fetch.load_history("ABC.NS", tmp_path, unit="Rs crore") is None       # never converted, never mixed
+    _write_history(tmp_path, [(2022, np.nan)])
+    assert fetch.load_history("ABC.NS", tmp_path) is None                         # a blank template changes nothing
+    assert fetch.merge_history(_snapshot_frame(), None).equals(_snapshot_frame())
+
+
+def test_fetch_company_merges_history_under_the_snapshot(tmp_path, monkeypatch):
+    _write_history(tmp_path, [(2022, 300.0)])
+    monkeypatch.setattr(fetch, "HISTORY_DIR", tmp_path)
+    core = fetch.Fetched(_snapshot_frame(), "2026-12-01", "Saved snapshot", True, {"unit": "Rs crore", "info": {}, "note": ""})
+    monkeypatch.setattr(fetch, "_fetch_core", lambda t: core)
+    res = fetch.fetch_company("ABC.NS")
+    assert list(res.data.index)[0] == 2022 and len(res.data) == 5
+    assert "history file" in res.source and res.is_fallback
+
+
+def test_history_template_has_the_right_shape():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("mht", "scripts/make_history_template.py")
+    mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+    t = mod.template("TITAN.NS")
+    assert list(t["year"]) == list(range(2016, 2023))
+    assert t["source"].iloc[0] == "Annual report FY2016, consolidated" and (t["as_of"] == "").all()
+    assert t[COLUMNS].isna().all().all() and set(t["unit"]) == {"Rs crore"}

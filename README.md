@@ -106,6 +106,10 @@ Asset quality, capital, CASA, NIM, credit cost and similar ratios are not in Yah
 
 Rows taken from press coverage are kept but marked "secondary" until a company document confirms them. To add a lender or period, save its PDFs (annual report, results presentation, call transcript, exchange filing) in `data/banks/raw/<TICKER>_<YYYY-MM-DD>_<name>.pdf`, run the extractor, then add rows in `scripts/write_bank_disclosures.py` (it looks each quote up in the PDF so none is retyped). Company websites often block scripts, in which case download the PDF yourself. Screener's documents list is a convenient place to find annual reports, but it is not scraped.
 
+## Ten-year history (data/history)
+
+Yahoo gives about four years of statements, which is why the starting scenarios pull short histories toward long-run growth. To extend the record, fill `data/history/<TICKER>.csv` by hand from the company's annual reports (blank templates for the ten showcase companies are already there; `python scripts/make_history_template.py <TICKER>` makes one for any other). The app merges these years underneath the live or saved data, so wherever Yahoo has a value it wins, and the data caption names the history file and its source. Money is in the same unit as the app (Rs crore for Indian companies); a file in a different unit is ignored. Leave a cell empty rather than estimate it.
+
 ## Macro link and reconciliation (Phase 5)
 
 The sixth tab connects the top-down and bottom-up views:

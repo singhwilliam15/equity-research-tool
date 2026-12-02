@@ -14,6 +14,7 @@ from . import data as _data
 from .schema import COLUMNS
 
 SNAP_DIR = Path(__file__).resolve().parent.parent / "data" / "snapshots" / "companies"
+HISTORY_DIR = Path(__file__).resolve().parent.parent / "data" / "history"
 INR_CRORE = 1e7
 MILLION = 1e6
 
@@ -71,7 +72,54 @@ def load_snapshot(ticker: str) -> Fetched | None:
     return Fetched(df, str(first["as_of"]), str(first["source"]), True, meta)
 
 
+def load_history(ticker: str, directory: Path | None = None, unit: str | None = None):
+    """Older years saved by hand from annual reports: data/history/<TICKER>.csv.
+
+    Same columns as the upload template plus `source`, `as_of` (and `unit`). Returns (frame, description) or None.
+    A file whose unit differs from the company's unit is ignored, never converted.
+    """
+    p = Path(directory or HISTORY_DIR) / f"{ticker.upper()}.csv"
+    if not p.exists():
+        return None
+    raw = pd.read_csv(p)
+    if "year" not in raw.columns:
+        return None
+    if unit and "unit" in raw.columns and raw["unit"].notna().any() and (raw["unit"].dropna().astype(str) != unit).any():
+        return None
+    raw = raw.set_index("year").sort_index()
+    df = raw.reindex(columns=COLUMNS).astype(float).dropna(how="all")
+    if df.empty:
+        return None
+    srcs = sorted({str(s) for s in raw.get("source", pd.Series(dtype=object)).dropna()})
+    asof = sorted({str(s) for s in raw.get("as_of", pd.Series(dtype=object)).dropna()})
+    desc = (f"history file data/history/{ticker.upper()}.csv, years {int(df.index[0])} to {int(df.index[-1])}"
+            + (f" ({srcs[0]}" + (f" and {len(srcs) - 1} more" if len(srcs) > 1 else "") + ")" if srcs else "")
+            + (f", entered {asof[-1]}" if asof else ""))
+    return df, desc
+
+
+def merge_history(df: pd.DataFrame, history: pd.DataFrame | None) -> pd.DataFrame:
+    """History goes underneath: live or snapshot values win wherever both have one."""
+    if history is None or history.empty:
+        return df
+    return df.combine_first(history).sort_index()[list(df.columns)]
+
+
 def fetch_company(ticker: str) -> Fetched:
+    """Live data (or the saved snapshot), with any hand-entered history file merged underneath."""
+    res = _fetch_core(ticker)
+    if res.data is None:
+        return res
+    h = load_history(ticker, unit=res.meta.get("unit") or None)
+    if h is None:
+        return res
+    hist, desc = h
+    merged = merge_history(res.data, hist)
+    meta = dict(res.meta, history=desc)
+    return Fetched(merged, res.as_of, f"{res.source} + {desc}", res.is_fallback, meta)
+
+
+def _fetch_core(ticker: str) -> Fetched:
     ticker = ticker.strip().upper()
     try:
         raw, info = _data.fetch_live(ticker)
