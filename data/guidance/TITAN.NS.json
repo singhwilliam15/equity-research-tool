@@ -3,7 +3,7 @@
   "ticker": "TITAN.NS",
   "company": "Titan Company",
   "built": "2026-12-03",
-  "owner_checked": false,
+  "owner_checked": true,
   "method": "Pattern-matched forward statements (trigger phrase + number + time frame) from official transcripts, then reviewed by hand. Scoring rules are in er/guidance.py.",
   "sources_reviewed": [
    {
@@ -40,7 +40,7 @@
    "note": "Management declines to move its margin target above 11% for FY27. The analyst's question referred to 'the 11% mark that we have been doing'.",
    "status": "pending",
    "scoring_basis": "pending: a statement about the current financial year, so there is no later actual to score yet. Not scored; added by hand because the pattern matcher missed it. Owner check pending.",
-   "reviewed_by": "Claude, first-pass review of extracted candidates (owner check pending)"
+   "reviewed_by": "Claude, first-pass review; read against the transcript and approved by the owner"
   }
  ]
 }

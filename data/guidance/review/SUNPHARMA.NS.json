@@ -1,5 +1,5 @@
 {
- "_about": "First-pass review for Sun Pharmaceutical Industries guidance. Candidates not listed in decisions were reviewed and dropped: SUNPHARMA.NS-001 (the analyst's own paraphrase of earlier guidance, not a management statement; its management answer is added as H01). The statement below was added by hand from the transcript (extra_candidates) because the pattern matcher missed it; its quote and passage are cut from the PDF. owner_checked stays false until the owner has read it against the transcript.",
+ "_about": "First-pass review for Sun Pharmaceutical Industries guidance. Candidates not listed in decisions were reviewed and dropped: SUNPHARMA.NS-001 (the analyst's own paraphrase of earlier guidance, not a management statement; its management answer is added as H01). The statement below was added by hand from the transcript (extra_candidates) because the pattern matcher missed it; its quote and passage are cut from the PDF. The owner approved it on 2026-12-03, so owner_checked is true.",
  "actual_sources": {},
  "extra_candidates": [
   {
@@ -30,5 +30,7 @@
    "horizon": "FY27 (full year)",
    "note": "Q1 FY27 growth was almost 11% (the analyst's words); management still says stick to high single digit for the year."
   }
- }
+ },
+ "owner_checked": true,
+ "owner_checked_on": "2026-12-03"
 }

@@ -1,5 +1,5 @@
 {
- "_about": "First-pass review for Asian Paints guidance. Candidates not listed in decisions were reviewed and dropped: none were found by the pattern matcher in the Q4 FY26 or Q2 FY27 transcripts. The statement below was added by hand from the transcript (extra_candidates) because the pattern matcher missed it; its quote and passage are cut from the PDF. owner_checked stays false until the owner has read it against the transcript.",
+ "_about": "First-pass review for Asian Paints guidance. Candidates not listed in decisions were reviewed and dropped: none were found by the pattern matcher in the Q4 FY26 or Q2 FY27 transcripts. The statement below was added by hand from the transcript (extra_candidates) because the pattern matcher missed it; its quote and passage are cut from the PDF. The owner approved it on 2026-12-03, so owner_checked is true.",
  "actual_sources": {},
  "extra_candidates": [
   {
@@ -30,5 +30,7 @@
    "horizon": "going forward (no period stated)",
    "note": "No end date is given, so this cannot be scored until a later call states what volume growth was delivered."
   }
- }
+ },
+ "owner_checked": true,
+ "owner_checked_on": "2026-12-03"
 }

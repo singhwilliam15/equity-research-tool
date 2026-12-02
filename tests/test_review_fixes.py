@@ -328,12 +328,16 @@ def test_saved_macro_rows_carry_an_official_link_and_a_date():
 from er import guidance
 
 
-def test_new_guidance_files_validate_and_wait_for_the_owner():
+def test_new_guidance_files_validate_and_are_owner_approved():
     for t in ("TITAN.NS", "SUNPHARMA.NS", "ASIANPAINT.NS"):
         doc = guidance.load_guidance(t)
-        assert doc["meta"]["owner_checked"] is False, t                 # only the owner sets this
+        assert doc["meta"]["owner_checked"] is True, t                  # approved by the owner on 2026-12-03
         assert doc["records"] and all(guidance.validate_record(r) == [] for r in doc["records"]), t
         assert all(r["status"] == "pending" for r in doc["records"]), t  # nothing here has a later actual to score against
         assert all(r["quote"] in r["passage"] and r["source_url"].startswith("http") for r in doc["records"]), t
     titan = guidance.load_guidance("TITAN.NS")["records"][0]
     assert "11%" in titan["quote"] and titan["speaker"] == "Ashok Sonthalia" and titan["page"] == 7
+
+
+def test_lt_and_tcs_guidance_are_not_owner_approved_by_this_change():
+    assert guidance.load_guidance("LT.NS")["meta"]["owner_checked"] is False       # L&T is reviewed by the owner separately

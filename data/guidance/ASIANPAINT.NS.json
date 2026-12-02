@@ -3,7 +3,7 @@
   "ticker": "ASIANPAINT.NS",
   "company": "Asian Paints",
   "built": "2026-12-03",
-  "owner_checked": false,
+  "owner_checked": true,
   "method": "Pattern-matched forward statements (trigger phrase + number + time frame) from official transcripts, then reviewed by hand. Scoring rules are in er/guidance.py.",
   "sources_reviewed": [
    {
@@ -40,7 +40,7 @@
    "note": "No end date is given, so this cannot be scored until a later call states what volume growth was delivered.",
    "status": "pending",
    "scoring_basis": "pending: a statement about the current financial year, so there is no later actual to score yet. Not scored; added by hand because the pattern matcher missed it. Owner check pending.",
-   "reviewed_by": "Claude, first-pass review of extracted candidates (owner check pending)"
+   "reviewed_by": "Claude, first-pass review; read against the transcript and approved by the owner"
   }
  ]
 }

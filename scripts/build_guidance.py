@@ -17,6 +17,7 @@ from er import guidance
 
 ROOT = Path(__file__).resolve().parent.parent / "data" / "guidance"
 REVIEWER = "Claude, first-pass review of extracted candidates (owner check pending)"
+APPROVED = "Claude, first-pass review; read against the transcript and approved by the owner"
 
 
 def extra_candidates(ticker: str, specs: list) -> dict:
@@ -70,13 +71,13 @@ def main(ticker: str) -> None:
         else:
             r["status"] = d.get("status", "pending")
             r["scoring_basis"] = d.get("scoring_basis", "")
-        r["reviewed_by"] = REVIEWER
+        r["reviewed_by"] = APPROVED if review.get("owner_checked") else REVIEWER
         records.append(r)
     problems = {r["id"]: guidance.validate_record(r) for r in records if guidance.validate_record(r)}
     if problems:
         raise SystemExit(f"validation failed: {problems}")
     meta = {"ticker": ticker, "company": records[0]["company"], "built": date.today().isoformat(),
-            "owner_checked": False,
+            "owner_checked": bool(review.get("owner_checked", False)),      # only the owner sets this, in the review file
             "method": "Pattern-matched forward statements (trigger phrase + number + time frame) from official "
                       "transcripts, then reviewed by hand. Scoring rules are in er/guidance.py.",
             "sources_reviewed": sorted({(r["source"], r["date"]) for r in records}) and
