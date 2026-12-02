@@ -30,7 +30,7 @@ Always check the numbers on the Data tab against the company's filings.
 | Free cash flow | Cash from operations - capex |
 | Cash conversion | Cash from operations / net income |
 | Interest cover | EBIT / interest expense |
-| DuPont | ROE = net margin x asset turnover x equity multiplier (on closing equity) |
+| DuPont | ROE = net margin x asset turnover x equity multiplier (on average balances, so the parts multiply to the ROE shown) |
 | ROIC | EBIT x (1 - tax) / (equity + debt - cash); tax = tax / pre-tax income, else statutory 25.17% |
 | Incremental ROCE | Change in EBIT / change in capital employed |
 | Reinvestment rate | (capex - depreciation + change in working capital) / NOPAT |

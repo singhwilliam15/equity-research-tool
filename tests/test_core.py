@@ -37,10 +37,9 @@ def test_metrics_known_values():
 def test_dupont_identity():
     df = load()
     m = metrics.build(df)
-    # ROE on closing equity = margin x turnover x multiplier
-    closing = df["net_income"] / df["equity"]
+    # Phase 6 step 1: all DuPont parts use average balances, so they multiply to the ROE shown (average equity)
     prod = m["net_margin"] * m["asset_turnover"] * m["equity_multiplier"]
-    assert np.allclose(closing, prod)
+    assert np.allclose(m["roe"], prod)
 
 
 def test_cagr():

@@ -41,8 +41,10 @@ def build(df: pd.DataFrame) -> pd.DataFrame:
     m["net_debt"] = df["debt"] - df["cash"]
     m["interest_cover"] = df["ebit"] / df["interest"].abs().replace(0, np.nan)
     # DuPont: ROE = net margin x asset turnover x equity multiplier
-    m["asset_turnover"] = df["revenue"] / df["total_assets"]
-    m["equity_multiplier"] = df["total_assets"] / df["equity"]
+    # all three parts use the same average balances as ROE, so they multiply back to the ROE shown
+    avg_assets = ((df["total_assets"] + df["total_assets"].shift(1)) / 2).fillna(df["total_assets"])
+    m["asset_turnover"] = df["revenue"] / avg_assets
+    m["equity_multiplier"] = avg_assets / avg_equity
 
     # --- returns on capital ---
     m["tax_rate"] = effective_tax(df)

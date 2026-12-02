@@ -102,3 +102,20 @@ CLAUDE.md
 - Update README with run, test and deploy steps as you go.
 - Deploy: push to a public GitHub repo, then connect it on Streamlit Community Cloud (free). Do not commit secrets.
 - When something cannot be done at zero cost or without data you cannot get, say so plainly and propose the nearest honest alternative.
+
+## Phase 6: review fixes (from an outside review; do in order, one commit per step)
+1. DuPont parts on average balances so net margin x turnover x multiplier = ROE.
+2. README, About box and repo tidy-up (BUILD_PROMPT.md moved to docs/).
+3. GitHub Actions test workflow and badge.
+4. Deploy to Streamlit Cloud (owner does this), then put the live link in the README.
+5. WACC (not cost of equity) discounts firm cash flow; lenders keep cost of equity.
+6. Growth fades linearly to terminal growth (`fade_years`).
+7. Terminal reinvestment tied to growth through `ronic`.
+8. Full bridge from enterprise value to equity value (minority interest, investments).
+9. Starting scenarios no longer collapse on short history.
+10. Permanent 10-year history files in data/history/ (owner fills the numbers).
+11. Sector notes: Titan gold metal loans, L&T lending arm, NTPC regulated assets.
+12. India macro gaps: official source on every empty indicator; values only from opened official documents.
+13. Guidance tracker candidates for Titan, Asian Paints and Sun Pharma (owner reviews).
+Later item: sum-of-the-parts valuation for L&T (core engineering + listed subsidiaries at market value).
+Never fill a data value from memory; anything that cannot be opened goes on the "Data William must enter" list.

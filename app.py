@@ -227,7 +227,7 @@ with T['Returns'], guard('Returns'):
     d = m[["net_margin", "asset_turnover", "equity_multiplier", "roe"]].rename(columns={
         "net_margin": "Net margin", "asset_turnover": "Asset turnover (x)",
         "equity_multiplier": "Equity multiplier (x)", "roe": "ROE"})
-    b.markdown("**DuPont: ROE = net margin x asset turnover x equity multiplier** (closing equity)")
+    b.markdown("**DuPont: ROE = net margin x asset turnover x equity multiplier** (average balances)")
     b.dataframe(d.style.format({"Net margin": "{:.1%}", "Asset turnover (x)": "{:.2f}",
                                 "Equity multiplier (x)": "{:.2f}", "ROE": "{:.1%}"}), width="stretch")
     inc = m[["incremental_roce", "reinvestment_rate", "capex_to_depreciation", "tax_rate"]].rename(columns={
