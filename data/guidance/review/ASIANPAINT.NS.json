@@ -1,0 +1,34 @@
+{
+ "_about": "First-pass review for Asian Paints guidance. Candidates not listed in decisions were reviewed and dropped: none were found by the pattern matcher in the Q4 FY26 or Q2 FY27 transcripts. The statement below was added by hand from the transcript (extra_candidates) because the pattern matcher missed it; its quote and passage are cut from the PDF. owner_checked stays false until the owner has read it against the transcript.",
+ "actual_sources": {},
+ "extra_candidates": [
+  {
+   "id": "ASIANPAINT.NS-H01",
+   "page": 29,
+   "speaker": "Amit Syngle",
+   "metric": "volume",
+   "promised_value": "about 8% to 9%",
+   "horizon": "going forward (no period stated)",
+   "start": "we feel that it would be reasonable to expect to see a volume growth of about 8% to 9% going forward.",
+   "end": "8% to 9% going forward.",
+   "unit": "% volume growth",
+   "note": "No end date is given, so this cannot be scored until a later call states what volume growth was delivered.",
+   "ticker": "ASIANPAINT.NS",
+   "company": "Asian Paints",
+   "date": "2026-10-29",
+   "source": "Asian Paints Q2 FY27 investor conference transcript",
+   "source_url": "https://www.asianpaints.com/content/dam/asianpaints/website/secondary-navigation/investors/announcements-pdfs/2026-2027/Regulation-30-Transcript-of-the-Investor-Conference-29-10-2026.pdf"
+  }
+ ],
+ "decisions": {
+  "ASIANPAINT.NS-H01": {
+   "direction": null,
+   "target": null,
+   "unit": "% volume growth",
+   "status": "pending",
+   "scoring_basis": "pending: a statement about the current financial year, so there is no later actual to score yet. Not scored; added by hand because the pattern matcher missed it. Owner check pending.",
+   "horizon": "going forward (no period stated)",
+   "note": "No end date is given, so this cannot be scored until a later call states what volume growth was delivered."
+  }
+ }
+}

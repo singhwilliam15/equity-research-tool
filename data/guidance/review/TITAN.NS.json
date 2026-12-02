@@ -1,0 +1,34 @@
+{
+ "_about": "First-pass review for Titan Company guidance. Candidates not listed in decisions were reviewed and dropped: none were found by the pattern matcher in the Q1 FY26 or Q2 FY27 transcripts. The statement below was added by hand from the transcript (extra_candidates) because the pattern matcher missed it; its quote and passage are cut from the PDF. owner_checked stays false until the owner has read it against the transcript.",
+ "actual_sources": {},
+ "extra_candidates": [
+  {
+   "id": "TITAN.NS-H01",
+   "page": 7,
+   "speaker": "Ashok Sonthalia",
+   "metric": "margin",
+   "promised_value": "around 11%",
+   "horizon": "FY27",
+   "start": "I think we still, Mihir, would like to anchor our margin target at around 11%.",
+   "end": "change our stance on margins.",
+   "unit": "% margin (the passage does not say which segment: check the call)",
+   "note": "Management declines to move its margin target above 11% for FY27. The analyst's question referred to 'the 11% mark that we have been doing'.",
+   "ticker": "TITAN.NS",
+   "company": "Titan Company",
+   "date": "2026-11-05",
+   "source": "Titan Company Q2 FY27 earnings call transcript",
+   "source_url": "https://nsearchives.nseindia.com/corporate/TITAN_11112026143915_SEearningcalltranscriptsQ2.pdf"
+  }
+ ],
+ "decisions": {
+  "TITAN.NS-H01": {
+   "direction": null,
+   "target": null,
+   "unit": "% margin (the passage does not say which segment: check the call)",
+   "status": "pending",
+   "scoring_basis": "pending: a statement about the current financial year, so there is no later actual to score yet. Not scored; added by hand because the pattern matcher missed it. Owner check pending.",
+   "horizon": "FY27",
+   "note": "Management declines to move its margin target above 11% for FY27. The analyst's question referred to 'the 11% mark that we have been doing'."
+  }
+ }
+}

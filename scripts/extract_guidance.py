@@ -37,6 +37,16 @@ SOURCES = {
     ]),
     "ASIANPAINT.NS": ("Asian Paints", [
         ("Q4 FY26 investor conference", "2026-05-29", "https://www.asianpaints.com/content/dam/asianpaints/website/secondary-navigation/investors/announcements-pdfs/2026-2027/Regulation-30-Transcript-of-the-Investor-Conference-29-05-2026.pdf"),
+        ("Q2 FY27 investor conference", "2026-10-29", "https://www.asianpaints.com/content/dam/asianpaints/website/secondary-navigation/investors/announcements-pdfs/2026-2027/Regulation-30-Transcript-of-the-Investor-Conference-29-10-2026.pdf"),
+    ]),
+    "TITAN.NS": ("Titan Company", [
+        ("Q1 FY26 earnings call", "2025-08-07", "https://www.titancompany.in/sites/default/files/2025-08/SEtranscriptQ1.pdf"),
+        ("Q2 FY27 earnings call", "2026-11-05", "https://nsearchives.nseindia.com/corporate/TITAN_11112026143915_SEearningcalltranscriptsQ2.pdf"),
+    ]),
+    "SUNPHARMA.NS": ("Sun Pharmaceutical Industries", [
+        ("Q2 FY26 earnings call", "2025-11-05", "https://sunpharma.com/wp-content/uploads/2025/11/FY26-Q2-Earnings-Call-Transcript.pdf"),
+        ("Q3 FY26 earnings call", "2026-01-31", "https://sunpharma.com/wp-content/uploads/2026/02/FY26-Q3-Earnings-Call-Transcript.pdf"),
+        ("Q1 FY27 earnings call", "2026-07-31", "https://sunpharma.com/wp-content/uploads/2026/08/FY27-Q1-Earnings-Call-Transcript.pdf"),
     ]),
 }
 # extra transcripts can be added here as "TICKER": [(title, date, url)] once their official links are known

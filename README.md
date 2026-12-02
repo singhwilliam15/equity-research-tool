@@ -81,6 +81,7 @@ The Quality and management tab has six parts: earnings against cash flow, debt t
 Adding a company (offline, needs `pip install -r requirements-dev.txt`):
 1. `python scripts/extract_guidance.py <TICKER>` downloads the transcripts listed in the script (or uses PDFs you save as `data/guidance/raw/<TICKER>_<YYYY-MM-DD>.pdf`, which is needed for sites like tcs.com that block scripts) and writes candidates.
 2. Read the candidates, then write keep/drop decisions and actuals in `data/guidance/review/<TICKER>.json` (see the L&T file).
+   If the pattern matcher misses a management statement, add it under `extra_candidates` in the review file (transcript date, page, two anchor phrases): `build_guidance.py` cuts its quote and passage from the saved PDF, so nothing is retyped.
 3. `python scripts/build_guidance.py <TICKER>` scores, validates and writes the shipped JSON. Then set `owner_checked` to true after your own check.
 
 ## Financial companies are treated separately

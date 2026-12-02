@@ -1,0 +1,46 @@
+{
+ "meta": {
+  "ticker": "TITAN.NS",
+  "company": "Titan Company",
+  "built": "2026-12-03",
+  "owner_checked": false,
+  "method": "Pattern-matched forward statements (trigger phrase + number + time frame) from official transcripts, then reviewed by hand. Scoring rules are in er/guidance.py.",
+  "sources_reviewed": [
+   {
+    "source": "Titan Company Q2 FY27 earnings call transcript",
+    "date": "2026-11-05"
+   }
+  ]
+ },
+ "records": [
+  {
+   "id": "TITAN.NS-H01",
+   "company": "Titan Company",
+   "ticker": "TITAN.NS",
+   "date": "2026-11-05",
+   "source": "Titan Company Q2 FY27 earnings call transcript",
+   "source_url": "https://nsearchives.nseindia.com/corporate/TITAN_11112026143915_SEearningcalltranscriptsQ2.pdf",
+   "page": 7,
+   "quote": "I think we still, Mihir, would like to anchor our margin target at around 11%. Growth remains a priority. As I spoke about in also, that the way gold prices are behaving in Indian market, because of various reasons, they are many times at discount to international prices. There are different kind of pulls and pressure in the market, and which we also need to respond to. We would not, as far as FY27 is concerned, change our stance on margins.",
+   "passage": ", at least because of this mix shift or mix change that we are undergoing in the near term, can one expect margin profiles to be tad higher than the 11% mark that we have been doing? Ashok Sonthalia: I think we still, Mihir, would like to anchor our margin target at around 11%. Growth remains a priority. As I spoke about in also, that the way gold prices are behaving in Indian market, because of various reasons, they are many times at discount to international prices. There are different kind of pulls and pressure in the market, and which we also need to respond to. We would not, as far as FY27 is concerned, change our stance on margins. ",
+   "metric": "margin",
+   "promised_value": "around 11%",
+   "horizon": "FY27",
+   "speaker": "Ashok Sonthalia",
+   "direction": null,
+   "target": null,
+   "unit": "% margin (the passage does not say which segment: check the call)",
+   "actual_numeric": null,
+   "later_actual": "",
+   "actual_source": "",
+   "actual_source_url": "",
+   "actual_page": null,
+   "stated_reason": "",
+   "stated_reason_tags": [],
+   "note": "Management declines to move its margin target above 11% for FY27. The analyst's question referred to 'the 11% mark that we have been doing'.",
+   "status": "pending",
+   "scoring_basis": "pending: a statement about the current financial year, so there is no later actual to score yet. Not scored; added by hand because the pattern matcher missed it. Owner check pending.",
+   "reviewed_by": "Claude, first-pass review of extracted candidates (owner check pending)"
+  }
+ ]
+}

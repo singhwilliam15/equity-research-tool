@@ -322,3 +322,18 @@ def test_saved_macro_rows_carry_an_official_link_and_a_date():
     wpi = new[new["key"] == "in_wpi"].sort_values("date")
     assert list(wpi["value"]) == [11.39, 12.29]
     assert new[new["key"] == "in_petrol"]["value"].iloc[0] == pytest.approx(3858.7 / 1000)         # TMT -> million tonnes
+
+
+# ---------------------------------------------------------------- step 13: guidance candidates for three more companies
+from er import guidance
+
+
+def test_new_guidance_files_validate_and_wait_for_the_owner():
+    for t in ("TITAN.NS", "SUNPHARMA.NS", "ASIANPAINT.NS"):
+        doc = guidance.load_guidance(t)
+        assert doc["meta"]["owner_checked"] is False, t                 # only the owner sets this
+        assert doc["records"] and all(guidance.validate_record(r) == [] for r in doc["records"]), t
+        assert all(r["status"] == "pending" for r in doc["records"]), t  # nothing here has a later actual to score against
+        assert all(r["quote"] in r["passage"] and r["source_url"].startswith("http") for r in doc["records"]), t
+    titan = guidance.load_guidance("TITAN.NS")["records"][0]
+    assert "11%" in titan["quote"] and titan["speaker"] == "Ashok Sonthalia" and titan["page"] == 7

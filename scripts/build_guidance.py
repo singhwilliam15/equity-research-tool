@@ -19,10 +19,32 @@ ROOT = Path(__file__).resolve().parent.parent / "data" / "guidance"
 REVIEWER = "Claude, first-pass review of extracted candidates (owner check pending)"
 
 
+def extra_candidates(ticker: str, specs: list) -> dict:
+    """Management statements the pattern matcher missed, added by the reviewer in review/<ticker>.json.
+
+    Each spec names the saved transcript (call date), the page and two anchors; the quote and a passage of about
+    200 characters either side are cut from that PDF page, never retyped.
+    """
+    import re
+    from pypdf import PdfReader
+    out = {}
+    for sp in specs:
+        pdf = ROOT / "raw" / f"{ticker}_{sp['date']}.pdf"
+        text = re.sub(r"\s+", " ", PdfReader(pdf).pages[sp["page"] - 1].extract_text() or "")
+        a = text.index(sp["start"])
+        b = text.index(sp["end"], a) + len(sp["end"])
+        c = {k: sp[k] for k in ["id", "company", "ticker", "date", "source", "source_url", "page", "speaker", "metric",
+                                "promised_value", "horizon"]}
+        c.update(quote=text[a:b], passage=text[max(0, a - 200): b + 200])
+        out[c["id"]] = c
+    return out
+
+
 def main(ticker: str) -> None:
     cands = {c["id"]: c for c in json.loads((ROOT / "candidates" / f"{ticker}.json").read_text(encoding="utf8"))}
     review = json.loads((ROOT / "review" / f"{ticker}.json").read_text(encoding="utf8"))
     sources = review.get("actual_sources", {})
+    cands.update(extra_candidates(ticker, review.get("extra_candidates", [])))
     records = []
     for cid, d in review["decisions"].items():
         c = cands[cid]

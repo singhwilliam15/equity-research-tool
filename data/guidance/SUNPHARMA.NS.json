@@ -1,0 +1,46 @@
+{
+ "meta": {
+  "ticker": "SUNPHARMA.NS",
+  "company": "Sun Pharmaceutical Industries",
+  "built": "2026-12-03",
+  "owner_checked": false,
+  "method": "Pattern-matched forward statements (trigger phrase + number + time frame) from official transcripts, then reviewed by hand. Scoring rules are in er/guidance.py.",
+  "sources_reviewed": [
+   {
+    "source": "Sun Pharmaceutical Industries Q1 FY27 earnings call transcript",
+    "date": "2026-07-31"
+   }
+  ]
+ },
+ "records": [
+  {
+   "id": "SUNPHARMA.NS-H01",
+   "company": "Sun Pharmaceutical Industries",
+   "ticker": "SUNPHARMA.NS",
+   "date": "2026-07-31",
+   "source": "Sun Pharmaceutical Industries Q1 FY27 earnings call transcript",
+   "source_url": "https://sunpharma.com/wp-content/uploads/2026/08/FY27-Q1-Earnings-Call-Transcript.pdf",
+   "page": 9,
+   "quote": "Think we should stick on to the high single-digit growth for the full year. Also, we should be a little mindful of the exchange-related impact that will come across all the line items in the P&L.",
+   "passage": "uarter, we have done almost 11% kind of a growth. So do you see an upside here from the full year perspective or we will stick to the high single-digit growth guidance as of now? Jayashree Satagopan: Think we should stick on to the high single-digit growth for the full year. Also, we should be a little mindful of the exchange-related impact that will come across all the line items in the P&L. Kunal Dhamesha: That should be overall positive, right? The translation effect would be positive on the revenue growth? ",
+   "metric": "growth",
+   "promised_value": "high single-digit growth",
+   "horizon": "FY27 (full year)",
+   "speaker": "Jayashree Satagopan",
+   "direction": null,
+   "target": null,
+   "unit": "% growth in overall top line",
+   "actual_numeric": null,
+   "later_actual": "",
+   "actual_source": "",
+   "actual_source_url": "",
+   "actual_page": null,
+   "stated_reason": "",
+   "stated_reason_tags": [],
+   "note": "Q1 FY27 growth was almost 11% (the analyst's words); management still says stick to high single digit for the year.",
+   "status": "pending",
+   "scoring_basis": "pending: a statement about the current financial year, so there is no later actual to score yet. Not scored; added by hand because the pattern matcher missed it. Owner check pending.",
+   "reviewed_by": "Claude, first-pass review of extracted candidates (owner check pending)"
+  }
+ ]
+}

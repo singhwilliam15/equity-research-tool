@@ -1,0 +1,34 @@
+{
+ "_about": "First-pass review for Sun Pharmaceutical Industries guidance. Candidates not listed in decisions were reviewed and dropped: SUNPHARMA.NS-001 (the analyst's own paraphrase of earlier guidance, not a management statement; its management answer is added as H01). The statement below was added by hand from the transcript (extra_candidates) because the pattern matcher missed it; its quote and passage are cut from the PDF. owner_checked stays false until the owner has read it against the transcript.",
+ "actual_sources": {},
+ "extra_candidates": [
+  {
+   "id": "SUNPHARMA.NS-H01",
+   "page": 9,
+   "speaker": "Jayashree Satagopan",
+   "metric": "growth",
+   "promised_value": "high single-digit growth",
+   "horizon": "FY27 (full year)",
+   "start": "Think we should stick on to the high single-digit growth for the full year.",
+   "end": "across all the line items in the P&L.",
+   "unit": "% growth in overall top line",
+   "note": "Q1 FY27 growth was almost 11% (the analyst's words); management still says stick to high single digit for the year.",
+   "ticker": "SUNPHARMA.NS",
+   "company": "Sun Pharmaceutical Industries",
+   "date": "2026-07-31",
+   "source": "Sun Pharmaceutical Industries Q1 FY27 earnings call transcript",
+   "source_url": "https://sunpharma.com/wp-content/uploads/2026/08/FY27-Q1-Earnings-Call-Transcript.pdf"
+  }
+ ],
+ "decisions": {
+  "SUNPHARMA.NS-H01": {
+   "direction": null,
+   "target": null,
+   "unit": "% growth in overall top line",
+   "status": "pending",
+   "scoring_basis": "pending: a statement about the current financial year, so there is no later actual to score yet. Not scored; added by hand because the pattern matcher missed it. Owner check pending.",
+   "horizon": "FY27 (full year)",
+   "note": "Q1 FY27 growth was almost 11% (the analyst's words); management still says stick to high single digit for the year."
+  }
+ }
+}

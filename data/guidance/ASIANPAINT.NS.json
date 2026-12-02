@@ -1,0 +1,46 @@
+{
+ "meta": {
+  "ticker": "ASIANPAINT.NS",
+  "company": "Asian Paints",
+  "built": "2026-12-03",
+  "owner_checked": false,
+  "method": "Pattern-matched forward statements (trigger phrase + number + time frame) from official transcripts, then reviewed by hand. Scoring rules are in er/guidance.py.",
+  "sources_reviewed": [
+   {
+    "source": "Asian Paints Q2 FY27 investor conference transcript",
+    "date": "2026-10-29"
+   }
+  ]
+ },
+ "records": [
+  {
+   "id": "ASIANPAINT.NS-H01",
+   "company": "Asian Paints",
+   "ticker": "ASIANPAINT.NS",
+   "date": "2026-10-29",
+   "source": "Asian Paints Q2 FY27 investor conference transcript",
+   "source_url": "https://www.asianpaints.com/content/dam/asianpaints/website/secondary-navigation/investors/announcements-pdfs/2026-2027/Regulation-30-Transcript-of-the-Investor-Conference-29-10-2026.pdf",
+   "page": 29,
+   "quote": "we feel that it would be reasonable to expect to see a volume growth of about 8% to 9% going forward.",
+   "passage": "he October-November period of quarter three. We also have a wedding season which is coming, while rural will come into some question with the monsoon deficit of what is really, we are talking of, but we feel that it would be reasonable to expect to see a volume growth of about 8% to 9% going forward. Avi Mehta: Perfect sir. Thank you very much sir and wish you and everyone else a happy Diwali. Thank you. Moderator: Thank you, sir. Mr. Aditya Bhartiya from Investec. Sir, we kindly request you to u",
+   "metric": "volume",
+   "promised_value": "about 8% to 9%",
+   "horizon": "going forward (no period stated)",
+   "speaker": "Amit Syngle",
+   "direction": null,
+   "target": null,
+   "unit": "% volume growth",
+   "actual_numeric": null,
+   "later_actual": "",
+   "actual_source": "",
+   "actual_source_url": "",
+   "actual_page": null,
+   "stated_reason": "",
+   "stated_reason_tags": [],
+   "note": "No end date is given, so this cannot be scored until a later call states what volume growth was delivered.",
+   "status": "pending",
+   "scoring_basis": "pending: a statement about the current financial year, so there is no later actual to score yet. Not scored; added by hand because the pattern matcher missed it. Owner check pending.",
+   "reviewed_by": "Claude, first-pass review of extracted candidates (owner check pending)"
+  }
+ ]
+}
