@@ -295,3 +295,30 @@ def test_shipped_notes_are_present_and_titan_gold_figure_is_left_blank():
     assert "L&T Finance" in assumptions.for_company("LT.NS")["segment_notes"]
     assert "CERC" in assumptions.for_company("NTPC.NS")["segment_notes"] or "Regulatory Commission" in assumptions.for_company("NTPC.NS")["segment_notes"]
     assert assumptions.for_company("TITAN.NS")["gold_metal_loans"] is None      # to be entered from the annual report
+
+
+# ---------------------------------------------------------------- step 12: India macro sources
+from er import macro
+
+
+THIRTEEN = ["in_pmi_mfg", "in_pmi_svc", "in_wpi", "in_credit", "in_cd", "in_liquidity", "in_fii", "in_nifty_pe",
+            "in_pv", "in_2w", "in_petrol", "in_power", "in_rural"]
+
+
+def test_every_hand_entered_india_indicator_names_its_primary_source():
+    for k in THIRTEEN:
+        assert "source" in macro.BY_KEY[k].note.lower() or "sources" in macro.BY_KEY[k].note.lower(), k
+    assert "S&P Global" in macro.BY_KEY["in_pmi_mfg"].note and "Economic Adviser" in macro.BY_KEY["in_wpi"].note
+    assert "RBI" in macro.BY_KEY["in_credit"].note and "NSDL" in macro.BY_KEY["in_fii"].note
+    assert "PPAC" in macro.BY_KEY["in_petrol"].note and "Grid-India" in macro.BY_KEY["in_power"].note
+    assert "patchy" in macro.BY_KEY["in_rural"].note.lower()
+
+
+def test_saved_macro_rows_carry_an_official_link_and_a_date():
+    snap = pd.read_csv(macro.SNAP_FILE) if hasattr(macro, "SNAP_FILE") else pd.read_csv("data/snapshots/macro/macro.csv")
+    new = snap[snap["key"].isin(["in_wpi", "in_petrol"])]
+    assert len(new) == 3
+    assert new["source_url"].str.startswith("https://").all() and new["as_of"].notna().all()
+    wpi = new[new["key"] == "in_wpi"].sort_values("date")
+    assert list(wpi["value"]) == [11.39, 12.29]
+    assert new[new["key"] == "in_petrol"]["value"].iloc[0] == pytest.approx(3858.7 / 1000)         # TMT -> million tonnes

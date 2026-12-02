@@ -7,7 +7,7 @@ never estimated.
 """
 from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, replace, field
 from datetime import date
 from pathlib import Path
 
@@ -103,6 +103,24 @@ INDIA = [
     Indicator("in_rural", "Rural demand (patchy)", "india", "Sector demand", "see note", "monthly", "manual",
               note="No single free rural-demand series exists; add a dated reading with its source when you have one."),
 ]
+# Where each hand-entered India indicator comes from: shown when no dated reading is saved yet, so the empty state
+# says where to get one. Add a dated row with its source link to data/snapshots/macro/macro.csv.
+SOURCE_NOTES = {
+    "in_pmi_mfg": "Primary source: HSBC India Manufacturing PMI, compiled by S&P Global (spglobal.com/marketintelligence, PMI release page).",
+    "in_pmi_svc": "Primary source: HSBC India Services PMI, compiled by S&P Global (spglobal.com/marketintelligence, PMI release page).",
+    "in_wpi": "Primary source: Office of the Economic Adviser, DPIIT, monthly WPI press release (eaindustry.nic.in, Press Release).",
+    "in_credit": "Primary source: RBI Weekly Statistical Supplement, scheduled commercial banks' non-food credit (rbi.org.in, WSS).",
+    "in_cd": "Primary source: RBI Weekly Statistical Supplement, scheduled commercial banks' credit and deposits (rbi.org.in, WSS).",
+    "in_liquidity": "Primary source: RBI Weekly Statistical Supplement and daily money-market operations (rbi.org.in, WSS).",
+    "in_fii": "Primary source: NSDL FPI Monitor, monthly FPI investment reports (fpi.nsdl.co.in, Reports).",
+    "in_nifty_pe": "Primary source: NSE Indices, Nifty 50 P/E, P/B and dividend yield (nseindia.com, Indices). NSE blocks scripts, so enter it by hand.",
+    "in_pv": "Primary source: SIAM monthly auto industry performance (siam.in, Press Releases). SIAM restricts republishing its statistics, so read its terms before copying.",
+    "in_2w": "Primary source: SIAM monthly auto industry performance (siam.in, Press Releases). SIAM restricts republishing its statistics, so read its terms before copying.",
+    "in_petrol": "Primary source: PPAC monthly flash report on oil and gas, MS (petrol) consumption (ppac.gov.in, Consumption).",
+    "in_power": "Primary source: Grid-India monthly energy and peak demand reports (grid-india.in, Reports).",
+    "in_rural": "Proxy sources: tractor sales (Tractor and Mechanization Association) or MGNREGA work demand (nrega.dord.gov.in). Patchy: no single series covers rural demand.",
+}
+INDIA = [replace(i, note=" ".join(x for x in (i.note, SOURCE_NOTES.get(i.key, "")) if x)) for i in INDIA]
 ALL = GLOBAL + INDIA
 BY_KEY = {i.key: i for i in ALL}
 INDIA_THEMES = ["Growth", "Prices", "Money", "External", "Fiscal", "Markets", "Sector demand"]
