@@ -72,6 +72,36 @@ CASES = {
         ],
         shareholding=dict(date="2026-03-31", promoter_pct=54.5, page=100, anchor="Promoters & Promoter Group 1,307,119,535 54.5", check="54.5"),
     ),
+    "BRITANNIA.NS": dict(
+        pdf=ROOT / "data" / "erp" / "raw" / "BRITANNIA.NS_2026-03-31_annual_report.pdf", fy="FY2026",
+        src="Britannia Industries Annual Report 2025-26", url="https://www.britannia.co.in/investors",
+        items=[
+            ("related_party", "Board states all related-party transactions were at arm's length and none were material",
+             27, "All the Related Party Transactions were in the ordinary course", "during the year."),
+            ("auditor_remark", "Statutory auditors' reports carry no qualification, reservation, adverse remark or disclaimer",
+             28, "The Statutory Auditors have issued their Reports with an unmodified opinion", "for FY 2025-26."),
+            ("auditor_remark", "Key audit matter: litigation and contingent-liability judgements, rated high management judgement",
+             84, "The aforesaid assessment requires the Management to make judgements", "is considered to be high."),
+            ("contingent_liability", "Standalone: claims not acknowledged as debts Rs 42.20 crore (Rs 12.22 crore a year earlier); bank guarantees Rs 66.47 crore",
+             109, "Claims / demands against the Company not acknowledged as debts", "49.69)"),
+        ],
+        shareholding=None,
+    ),
+    "NTPC.NS": dict(
+        pdf=ROOT / "data" / "erp" / "raw" / "NTPC.NS_2026-03-31_annual_report.pdf", fy="FY2026",
+        src="NTPC Integrated Annual Report 2025-26", url="https://www.ntpc.co.in/investors",
+        items=[
+            ("related_party", "Related-party transactions are approved by the Audit Committee, Board or shareholders; details are in the notes to accounts",
+             86, "all related party transactions are approved by the Audit Committee", "Notes to Accounts of the Company."),
+            ("auditor_remark", "Statutory auditors issued an unmodified opinion on standalone and consolidated statements",
+             88, "The Statutory Auditors have issued unmodified opinion", "31st March 2026."),
+            ("auditor_remark", "Emphasis of matter: transfer of coal mining business to wholly owned subsidiary NTPC Mining Limited",
+             173, "Emphasis of Matter We draw attention", "(Refer Note No. 2(h))"),
+            ("contingent_liability", "Standalone: claims by government agencies and others Rs 1,320.02 crore (Rs 1,109.63 crore a year earlier)",
+             166, "Claims by government agencies / others", "1,320.02 1,109.63"),
+        ],
+        shareholding=dict(date="2026-03-31", promoter_pct=51.10, page=85, anchor="Promoters 4,95,53,46,251 51.10", check="51.10"),
+    ),
 }
 
 
@@ -103,6 +133,9 @@ def main(ticker: str) -> None:
     out.mkdir(exist_ok=True)
     (out / f"{ticker}.json").write_text(json.dumps({"items": items}, indent=1, ensure_ascii=False), encoding="utf8")
     s = c["shareholding"]
+    if s is None:
+        print(ticker, len(items), "items; no promoter holding table in the report, left blank")
+        return
     sq = squash(pages[s["page"] - 1])
     assert squash(s["anchor"]) in sq and s["check"] in sq
     sh = quality.SHAREHOLDING_DIR

@@ -24,3 +24,13 @@ def test_shipped_tata_steel_and_sun_items_validate_and_promoter_rows_are_sourced
         last = quality.load_shareholding(ticker).iloc[-1]
         assert last["promoter_pct"] == promoter and pd.isna(last["pledged_pct_of_promoter"]), ticker
         assert str(last["source_url"]).startswith("http")
+
+
+def test_shipped_britannia_and_ntpc_items_validate_and_missing_data_stays_blank():
+    for ticker in ("BRITANNIA.NS", "NTPC.NS"):
+        items = quality.load_items(ticker)
+        assert {i["type"] for i in items} == set(quality.ITEM_TYPES), ticker
+        assert all(quality.validate_item(i) == [] for i in items), ticker
+    last = quality.load_shareholding("NTPC.NS").iloc[-1]
+    assert last["promoter_pct"] == 51.1 and pd.isna(last["pledged_pct_of_promoter"])
+    assert quality.load_shareholding("BRITANNIA.NS") is None       # the report prints no promoter table: left blank
