@@ -95,6 +95,23 @@
    "reviewed_by": "Claude, first-pass; owner check pending",
    "note": "The total column is used. Outside-India revenue (mainly export of energy to Nepal and Bangladesh and consultancy) is mapped to the global GDP-weighted average."
   },
+  "ASIANPAINT.NS": {
+   "fy": "FY2026 (year to 31 March 2026)",
+   "unit": "Rs crore",
+   "amounts": {
+    "india": 32162.800000000003,
+    "global": 3353.6
+   },
+   "calculated": {
+    "india": "Decorative and home décor 30,830.4 plus Industrial 1,332.4 = 32,162.8, treated as India"
+   },
+   "source": "Asian Paints Integrated Annual Report 2025-26, business overview: revenue by business (Decorative, International, Industrial)",
+   "source_url": "https://www.asianpaints.com/investors",
+   "page": 11,
+   "quote": "Decorative and Home décor ₹ 30,830.4 Crores 86.8% share of revenue International ₹ 3,353.6 Crores 9.4% share of revenue Industrial ₹ 1,332.4^ Crores 3.8% share of revenue",
+   "reviewed_by": "Claude, first-pass; owner check pending",
+   "note": "Not from an audited geographic note: the report prints revenue by business. International (13 countries across Africa, the Middle East, Asia and the South Pacific) is mapped to the global GDP-weighted average. Industrial is assumed to be Indian, which the report does not state, so the premium may be slightly understated. The regional figures on page 14 do not add to the international total, so they are not used."
+  },
   "TCS.NS": {
    "fy": "FY2026 (year to 31 March 2026)",
    "unit": "Rs crore",

@@ -131,7 +131,11 @@ def test_shipped_annual_report_mixes_validate_and_match_the_printed_totals():
     assert sum(mixes["BRITANNIA.NS"]["amounts"].values()) == pytest.approx(19151.59, abs=0.01)
     assert sum(mixes["NTPC.NS"]["amounts"].values()) == pytest.approx(185474.14, abs=0.01)
     assert erp.company_erp("SUNPHARMA.NS", t, mixes)["erp"] < erp.company_erp("NTPC.NS", t, mixes)["erp"]   # abroad-heavy < domestic
-    assert assumptions.for_company("ASIANPAINT.NS")["erp_basis"] == "market default"           # report has no geographic split
+    ap = mixes["ASIANPAINT.NS"]["amounts"]                                                      # business revenue, p11
+    assert erp.validate_entry(mixes["ASIANPAINT.NS"], t) == []
+    assert ap["india"] + ap["global"] == pytest.approx(30830.4 + 1332.4 + 3353.6)               # 35,516.4
+    assert assumptions.for_company("ASIANPAINT.NS")["erp_basis"].startswith("revenue-weighted")
+    assert assumptions.for_company("NOMIX.NS")["erp_basis"] == "market default"
 
 
 def test_shipped_tcs_lt_titan_mixes_validate_and_match_the_printed_totals():

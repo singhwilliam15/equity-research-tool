@@ -54,8 +54,10 @@ def test_hdfc_erp_comes_from_its_annual_report_revenue_mix():
     assert not [i for i in at.info if "market default" in i.value]                  # no 'default' warning for this company
 
 
-def test_a_company_without_a_saved_mix_is_told_it_uses_the_default():
-    at = open_showcase("ASIANPAINT.NS")                       # its report has no geographic split
+def test_a_company_without_a_saved_mix_is_told_it_uses_the_default(monkeypatch):
+    from er import erp
+    monkeypatch.setattr(erp, "load_mixes", lambda *a, **k: {})          # every showcase company now has one, so simulate none
+    at = open_showcase("ASIANPAINT.NS")
     e = next(n for n in at.number_input if n.label.startswith("Equity risk premium"))
     assert e.value == pytest.approx(5.5)
     assert [i for i in at.info if "not specific to this company" in i.value]

@@ -95,6 +95,19 @@ def other_companies() -> dict:
         reviewed_by=OWNER,
         note="The total column is used. Outside-India revenue (mainly export of energy to Nepal and Bangladesh and consultancy) is "
              "mapped to the global GDP-weighted average.")
+    # Asian Paints: consolidated revenue by business (Rs crore); the report has no geographic note in the financial statements
+    out["ASIANPAINT.NS"] = dict(
+        fy="FY2026 (year to 31 March 2026)", unit="Rs crore",
+        amounts={"india": 30830.4 + 1332.4, "global": 3353.6},
+        calculated={"india": "Decorative and home décor 30,830.4 plus Industrial 1,332.4 = 32,162.8, treated as India"},
+        source="Asian Paints Integrated Annual Report 2025-26, business overview: revenue by business (Decorative, International, Industrial)",
+        source_url="https://www.asianpaints.com/investors", page=11,
+        quote=snippet(page_text(raw_pdf("ASIANPAINT.NS"), 11), "Decorative and Home décor", "3.8% share of revenue"),
+        reviewed_by=OWNER,
+        note="Not from an audited geographic note: the report prints revenue by business. International (13 countries across Africa, "
+             "the Middle East, Asia and the South Pacific) is mapped to the global GDP-weighted average. Industrial is assumed to be "
+             "Indian, which the report does not state, so the premium may be slightly understated. The regional figures on page 14 "
+             "do not add to the international total, so they are not used.")
     # TCS: consolidated segment information, revenue by location of customers (Rs crore)
     out["TCS.NS"] = dict(
         fy="FY2026 (year to 31 March 2026)", unit="Rs crore",
