@@ -226,6 +226,9 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
                "historical revenue CAGR (capped at 20%) and latest EBIT margin; bear = half the growth and a 2-point "
                "lower margin; bull = 1.25x the growth and a 2-point higher margin. Overwrite them with your view.")
     years = st.slider("Stage 1 length (years)", 3, 15, 10, key=f"{ticker}_years")
+    fade = st.slider("Fade to terminal growth over the last N years", 0, years, min(5, years), key=f"{ticker}_fade",
+                     help="Growth stays at the stage-1 rate, then falls in a straight line to terminal growth by the last "
+                          "year, instead of dropping off a cliff. Applied to every case.")
     cols = st.columns(4)
     scs = {}
     for col, case in zip(cols, CASES):
@@ -243,7 +246,7 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
                 nwc_pct=_pin("Working capital (% of extra rev)", d0.nwc_pct, k + "_w", 1.0, -20, 80),
                 discount=_pin("Discount rate (%)", d0.discount, k + "_r", 0.25, 1, 30),
                 terminal_growth=_pin("Terminal growth (%)", d0.terminal_growth, k + "_tg", 0.25, 0, 8),
-                years=years)
+                years=years, fade_years=fade)
     guide_src = st.text_input("Source for the management-guided case (link, document, date, quote)", "",
                               key=f"{ticker}_guide_src",
                               help="Paste where the guidance came from. The guidance tracker (Phase 4) will fill this automatically.")
@@ -295,7 +298,7 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
                      "margin, capex and discount rate. Either those drivers or the price need a closer look.")
         else:
             st.write(f"With the base-case margin ({_pct(scs['Base'].ebit_margin)}), capex and discount rate "
-                     f"({_pct(scs['Base'].discount)}), the price of {price:,.2f} needs revenue to grow about "
+                     f"({_pct(scs['Base'].discount)}), the price of {price:,.2f} needs stage-1 revenue growth (before the fade) of about "
                      f"**{_pct(g_imp)} a year for {years} years**. History: {_pct(hist_g)} a year over "
                      f"{len(df)} years of data. Possible meaning: the market expects "
                      f"{'faster' if g_imp > (hist_g if pd.notna(hist_g) else 0) else 'slower'} growth than the past, "

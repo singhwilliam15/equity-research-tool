@@ -47,3 +47,45 @@ def test_wacc_falls_back_to_cost_of_equity_without_debt_or_kd():
     assert no_debt["wacc"] == pytest.approx(0.12) and no_debt["wd"] == 0 and "no debt" in no_debt["note"]
     nan_kd = v.wacc(0.12, float("nan"), 0.25, 800, 200)
     assert nan_kd["wacc"] == pytest.approx(0.12) and nan_kd["wd"] == 0 and nan_kd["note"]
+
+
+# ---------------------------------------------------------------- step 6: growth fades to terminal growth
+def _sc(**kw):
+    base = dict(name="t", growth=0.12, ebit_margin=0.2, tax=0.25, dep_pct=0.03, capex_pct=0.04, nwc_pct=0.1,
+                discount=0.10, terminal_growth=0.04, years=10)
+    base.update(kw)
+    return v.Scenario(**base)
+
+
+def test_growth_path_fades_in_a_straight_line():
+    path = v.growth_path(_sc(fade_years=5))
+    # flat 12% for years 1-5, then 12 - 1.6k points: (12 - 4) / 5 = 1.6 per year
+    assert path == pytest.approx([0.12] * 5 + [0.104, 0.088, 0.072, 0.056, 0.04])
+
+
+def test_projected_revenue_follows_the_faded_path():
+    p = v.project(1000, _sc(fade_years=5))
+    rates = [0.12] * 5 + [0.104, 0.088, 0.072, 0.056, 0.04]
+    rev, expected = 1000.0, []
+    for r in rates:
+        rev *= 1 + r
+        expected.append(rev)
+    assert list(p["revenue"]) == pytest.approx(expected)
+    assert expected[4] == pytest.approx(1000 * 1.12 ** 5)           # 1762.34 after five flat years
+    assert expected[5] == pytest.approx(1000 * 1.12 ** 5 * 1.104)   # 1945.58 in year six
+
+
+def test_no_fade_reproduces_todays_numbers_exactly():
+    a, b = _sc(), _sc(fade_years=0)
+    assert v.project(1000, a).equals(v.project(1000, b))
+    assert list(v.project(1000, a)["revenue"]) == [1000 * 1.12 ** t for t in range(1, 11)]
+    assert v.scenario_value(1000, a, 100, 10)["per_share"] == v.scenario_value(1000, b, 100, 10)["per_share"]
+
+
+def test_fade_lowers_value_and_implied_growth_uses_it():
+    flat = v.scenario_value(1000, _sc(), 100, 10)["per_share"]
+    faded = v.scenario_value(1000, _sc(fade_years=5), 100, 10)["per_share"]
+    assert faded < flat                                              # less growth in later years
+    sc = _sc(fade_years=5)
+    g = v.implied_growth(faded, 1000, sc, 100, 10)
+    assert g == pytest.approx(0.12, abs=1e-6)                        # the reverse view recovers the stage-1 rate

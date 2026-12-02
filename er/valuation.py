@@ -174,11 +174,32 @@ class Scenario:
     discount: float
     terminal_growth: float
     years: int = 10
+    fade_years: int = 0    # last N years of stage 1: growth falls in a straight line to terminal growth (0 = no fade)
+
+
+def growth_path(sc: "Scenario") -> list[float]:
+    """Revenue growth for years 1..years. Flat at `growth` until the last `fade_years`, then a straight line
+    down to `terminal_growth`, reaching it exactly in the final year."""
+    f = min(max(int(sc.fade_years), 0), sc.years)
+    flat = sc.years - f
+    out = []
+    for t in range(1, sc.years + 1):
+        if f == 0 or t <= flat:
+            out.append(sc.growth)
+        else:
+            out.append(sc.growth + (sc.terminal_growth - sc.growth) * (t - flat) / f)
+    return out
 
 
 def project(base_revenue: float, sc: Scenario) -> pd.DataFrame:
     """Revenue and free cash flow to the firm: NOPAT + depreciation - capex - change in working capital."""
-    rev = [base_revenue * (1 + sc.growth) ** t for t in range(0, sc.years + 1)]
+    rates = growth_path(sc)
+    if sc.fade_years <= 0:
+        rev = [base_revenue * (1 + sc.growth) ** t for t in range(0, sc.years + 1)]
+    else:
+        rev = [base_revenue]
+        for r in rates:
+            rev.append(rev[-1] * (1 + r))
     rows = []
     for t in range(1, sc.years + 1):
         nopat = rev[t] * sc.ebit_margin * (1 - sc.tax)
