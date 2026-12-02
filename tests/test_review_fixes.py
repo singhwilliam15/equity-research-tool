@@ -114,3 +114,52 @@ def test_ronic_must_be_positive_and_none_keeps_old_formula():
     assert np.isnan(old["terminal_reinvestment"])
     new = v.scenario_value(1000, _sc(ronic=0.20), 100, 10)
     assert new["terminal_reinvestment"] == pytest.approx(0.04 / 0.20)
+
+
+# ---------------------------------------------------------------- step 8: EV to equity bridge
+def _row(**kw):
+    base = dict(debt=300.0, cash=100.0, short_term_investments=50.0, equity_investments=30.0, minority_interest=40.0)
+    base.update(kw)
+    return pd.Series(base)
+
+
+def test_equity_bridge_by_hand():
+    b = v.equity_bridge(1000, _row())
+    assert b["equity_value"] == pytest.approx(840)             # 1000 - 300 + 100 + 50 + 30 - 40
+    assert b["missing"] == []
+    assert [round(r["amount"]) for r in b["items"]] == [-300, 100, 50, 30, -40]
+
+
+def test_missing_bridge_items_count_as_zero_and_are_listed():
+    b = v.equity_bridge(1000, _row(short_term_investments=np.nan, minority_interest=np.nan))
+    assert b["equity_value"] == pytest.approx(1000 - 300 + 100 + 30)      # 830
+    assert b["missing"] == ["short_term_investments", "minority_interest"]
+    old_style = pd.Series(dict(debt=300.0, cash=100.0))                   # columns absent altogether
+    assert v.equity_bridge(1000, old_style)["equity_value"] == pytest.approx(800)
+    assert v.equity_bridge(1000, old_style)["missing"] == ["short_term_investments", "equity_investments", "minority_interest"]
+
+
+def test_bridge_flows_into_dcf_implied_price_and_multiples():
+    sc = _sc()
+    ev = v.scenario_value(1000, sc, 200, 10)["ev"]
+    with_bridge = v.scenario_value(1000, sc, 200, 10, _row())
+    assert with_bridge["per_share"] == pytest.approx((ev + (-300 + 100 + 50 + 30 - 40)) / 10)   # EV - 160
+    assert v.scenario_value(1000, sc, 200, 10)["per_share"] == pytest.approx((ev - 200) / 10)   # net_debt path unchanged
+    row = _row(ebitda=100.0)
+    assert v.implied_price("ev_ebitda", 10, row, 10) == pytest.approx((1000 - 160) / 10)         # 84.0
+    assert v._multiples_row(500, _row(net_income=1.0, equity=1.0, revenue=1.0, ebitda=1.0, ebit=1.0))["enterprise_value"] \
+        == pytest.approx(500 + 300 - 100 - 50 - 30 + 40)                                          # 660
+
+
+def test_short_term_investments_not_double_counted_with_yahoos_combined_cash_row():
+    from er import data
+    idx = pd.to_datetime(["2025-03-31"])
+    bal = pd.DataFrame({"Cash Cash Equivalents And Short Term Investments": [150.0], "Other Short Term Investments": [50.0],
+                        "Total Assets": [1000.0], "Minority Interest": [40.0]}, index=idx).T
+    out = data.from_yfinance_frames(pd.DataFrame(index=[], columns=idx), bal, pd.DataFrame(index=[], columns=idx))
+    assert out.loc[2025, "cash"] == 150 and out.loc[2025, "minority_interest"] == 40
+    assert np.isnan(out.loc[2025, "short_term_investments"])             # already inside the combined cash row
+    bal2 = pd.DataFrame({"Cash And Cash Equivalents": [100.0], "Other Short Term Investments": [50.0], "Total Assets": [1000.0]},
+                        index=idx).T
+    out2 = data.from_yfinance_frames(pd.DataFrame(index=[], columns=idx), bal2, pd.DataFrame(index=[], columns=idx))
+    assert out2.loc[2025, "short_term_investments"] == 50

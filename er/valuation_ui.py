@@ -265,7 +265,7 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
     results, values = {}, {}
     for case, sc in scs.items():
         try:
-            out = v.scenario_value(base_rev, sc, net_debt, shares)
+            out = v.scenario_value(base_rev, sc, net_debt, shares, last)
             results[case] = out
             values[case] = out["per_share"]
         except ValueError as e:
@@ -287,11 +287,24 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
                        ". Small changes in discount rate or terminal growth will swing these a lot.")
         st.caption(f"Base year revenue {_num(base_rev, 0)} {unit}, net debt {_num(net_debt, 0)} {unit} "
                    f"(latest year, {source}). Free cash flow = NOPAT + depreciation - capex - change in working capital.")
+        if "Base" in results:
+            br = v.equity_bridge(results["Base"]["ev"], last)
+            labels = {k: lab for k, lab, _ in v.BRIDGE_ITEMS}
+            btab = pd.DataFrame([{"Step": "Enterprise value (Base case DCF)", f"Amount ({unit})": results["Base"]["ev"]}]
+                                + [{"Step": ("less: " if r["amount"] < 0 else "plus: ") + r["item"], f"Amount ({unit})": r["amount"]}
+                                   for r in br["items"]]
+                                + [{"Step": "= Equity value", f"Amount ({unit})": br["equity_value"]}]).set_index("Step")
+            st.markdown("From enterprise value to equity value (Base case)")
+            st.dataframe(btab.style.format("{:,.0f}"), width="stretch")
+            miss = [labels[k] for k in br["missing"]]
+            st.caption(f"Balance-sheet items from {source}, fiscal year {df.index[-1]}. Total debt from Yahoo already "
+                       "includes lease liabilities, so leases are not deducted again. "
+                       + (f"Not available, counted as 0: {', '.join(miss)}." if miss else "All bridge items were available."))
         pick = st.selectbox("Sensitivity grid for", list(results), index=1, key=f"{ticker}_pick")
         sc = scs[pick]
         rates = [sc.discount + d for d in (-0.02, -0.01, 0, 0.01, 0.02)]
         tgs = [max(sc.terminal_growth - 0.01, 0), sc.terminal_growth, sc.terminal_growth + 0.01]
-        grid = v.scenario_grid(base_rev, sc, net_debt, shares, rates, tgs)
+        grid = v.scenario_grid(base_rev, sc, net_debt, shares, rates, tgs, last)
         st.markdown("Value per share: discount rate (rows) x terminal growth (columns)")
         st.dataframe(grid.style.format("{:,.1f}", na_rep="n/a"), width="stretch")
         with st.expander("Projected cash flows for " + pick):
@@ -301,7 +314,7 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
     # ------------------------------------------------------------- reverse view
     st.subheader("4. What does the price assume?")
     if "Base" in scs:
-        g_imp = v.implied_growth(price, base_rev, scs["Base"], net_debt, shares)
+        g_imp = v.implied_growth(price, base_rev, scs["Base"], net_debt, shares, bridge=last)
         hist_g = metrics.cagr(df["revenue"])
         if pd.isna(g_imp):
             st.write("No revenue growth between -20% and 60% a year reaches the current price with the base-case "
@@ -317,7 +330,7 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
     # ---------------------------------------------------------------- football
     st.subheader("5. Football field")
     rows = v.football_rows(
-        values, grid_for_guided(scs, base_rev, net_debt, shares, guide_src), last, shares,
+        values, grid_for_guided(scs, base_rev, net_debt, shares, guide_src, last), last, shares,
         hist if len(hist) else None, peers_df,
         price_res.meta.get("low_52w", np.nan) if price_res is not None else np.nan,
         price_res.meta.get("high_52w", np.nan) if price_res is not None else np.nan)
@@ -330,11 +343,11 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
         st.info("Not enough data to draw the football field.")
 
 
-def grid_for_guided(scs, base_rev, net_debt, shares, guide_src):
+def grid_for_guided(scs, base_rev, net_debt, shares, guide_src, last=None):
     """Management-guided bar only appears once a source is cited; no source, no bar."""
     if not (guide_src or "").strip() or "Management-guided" not in scs:
         return None
     sc = scs["Management-guided"]
     rates = [sc.discount + d for d in (-0.01, 0, 0.01)]
     tgs = [max(sc.terminal_growth - 0.005, 0), sc.terminal_growth, sc.terminal_growth + 0.005]
-    return v.scenario_grid(base_rev, sc, net_debt, shares, rates, tgs)
+    return v.scenario_grid(base_rev, sc, net_debt, shares, rates, tgs, last)

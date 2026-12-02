@@ -70,10 +70,40 @@ def _div(a, b):
     return a / b if pd.notna(b) else np.nan
 
 
+BRIDGE_ITEMS = [("debt", "Total debt (includes lease liabilities)", -1), ("cash", "Cash and equivalents", 1),
+                ("short_term_investments", "Short-term investments outside cash", 1),
+                ("equity_investments", "Equity-accounted investments (associates, JVs)", 1),
+                ("minority_interest", "Minority interest", -1)]
+
+
+def _item(row, key) -> float:
+    try:
+        x = row[key]
+    except (KeyError, IndexError):
+        return float("nan")
+    return float(x) if pd.notna(x) else float("nan")
+
+
+def equity_bridge(ev: float, last) -> dict:
+    """Equity value = EV - debt + cash + short-term investments + equity investments - minority interest.
+
+    Missing items count as 0 and are listed in result["missing"]. Yahoo's total debt already includes lease
+    liabilities, so leases are not deducted a second time.
+    """
+    rows, total, missing = [], float(ev), []
+    for key, label, sign in BRIDGE_ITEMS:
+        x = _item(last, key)
+        if pd.isna(x):
+            missing.append(key)
+            x = 0.0
+        rows.append({"key": key, "item": label, "amount": sign * x})
+        total += sign * x
+    return {"equity_value": total, "items": rows, "missing": missing}
+
+
 def _multiples_row(mcap: float, row) -> dict:
-    debt = row["debt"] if pd.notna(row["debt"]) else 0.0
-    cash = row["cash"] if pd.notna(row["cash"]) else 0.0
-    ev = mcap + debt - cash
+    # EV from market cap is the bridge run backwards: market cap + debt - cash - investments + minority interest
+    ev = mcap - equity_bridge(0.0, row)["equity_value"]
     return {
         "market_cap": mcap, "enterprise_value": ev, "eps": np.nan,
         "pe": _div(mcap, row["net_income"]),
@@ -118,8 +148,6 @@ def implied_price(kind: str, multiple: float, last, shares: float) -> float:
     """Share price implied by applying a multiple to the latest-year figures."""
     if not shares or pd.isna(multiple):
         return float("nan")
-    debt = last["debt"] if pd.notna(last["debt"]) else 0.0
-    cash = last["cash"] if pd.notna(last["cash"]) else 0.0
     if kind == "pe":
         return multiple * last["net_income"] / shares
     if kind == "price_to_book":
@@ -127,7 +155,7 @@ def implied_price(kind: str, multiple: float, last, shares: float) -> float:
     if kind == "price_to_sales":
         return multiple * last["revenue"] / shares
     base = {"ev_ebitda": "ebitda", "ev_sales": "revenue", "ev_ebit": "ebit"}[kind]
-    return (multiple * last[base] - debt + cash) / shares
+    return equity_bridge(multiple * last[base], last)["equity_value"] / shares
 
 
 def spread(series: pd.Series) -> tuple[float, float]:
@@ -225,7 +253,8 @@ def terminal_value_ronic(nopat_n: float, g: float, discount: float, ronic: float
     return fcff / (discount - g), fcff, reinvest
 
 
-def scenario_value(base_revenue: float, sc: Scenario, net_debt: float, shares: float) -> dict:
+def scenario_value(base_revenue: float, sc: Scenario, net_debt: float, shares: float, bridge=None) -> dict:
+    """DCF value. With `bridge` (the latest-year row) equity = the full EV bridge; otherwise EV - net_debt."""
     if sc.discount <= sc.terminal_growth:
         raise ValueError("Discount rate must be higher than terminal growth.")
     p = project(base_revenue, sc)
@@ -239,11 +268,12 @@ def scenario_value(base_revenue: float, sc: Scenario, net_debt: float, shares: f
     ev = pv_explicit + pv_terminal
     return {"ev": ev, "pv_explicit": pv_explicit, "pv_terminal": pv_terminal,
             "terminal_share": pv_terminal / ev if ev else float("nan"), "terminal_reinvestment": reinvest,
-            "per_share": (ev - net_debt) / shares, "flows": p}
+            "per_share": ((ev - net_debt) if bridge is None else equity_bridge(ev, bridge)["equity_value"]) / shares,
+            "flows": p}
 
 
 def scenario_grid(base_revenue: float, sc: Scenario, net_debt: float, shares: float,
-                  rates: list[float], terminal_growths: list[float]) -> pd.DataFrame:
+                  rates: list[float], terminal_growths: list[float], bridge=None) -> pd.DataFrame:
     """Value per share: rows = discount rate, columns = terminal growth. Invalid pairs are NaN."""
     out = {}
     for g in terminal_growths:
@@ -251,7 +281,7 @@ def scenario_grid(base_revenue: float, sc: Scenario, net_debt: float, shares: fl
         for r in rates:
             try:
                 col.append(scenario_value(base_revenue, replace(sc, discount=r, terminal_growth=g),
-                                          net_debt, shares)["per_share"])
+                                          net_debt, shares, bridge)["per_share"])
             except ValueError:
                 col.append(float("nan"))
         out[f"g {g:.1%}"] = col
@@ -259,13 +289,13 @@ def scenario_grid(base_revenue: float, sc: Scenario, net_debt: float, shares: fl
 
 
 def implied_growth(target_price: float, base_revenue: float, sc: Scenario, net_debt: float,
-                   shares: float, lo: float = -0.20, hi: float = 0.60) -> float:
+                   shares: float, lo: float = -0.20, hi: float = 0.60, bridge=None) -> float:
     """Reverse view: the stage-1 revenue growth that makes the DCF equal the price (other drivers fixed).
 
     Returns NaN if no growth in [lo, hi] reaches the price.
     """
     def f(g):
-        return scenario_value(base_revenue, replace(sc, growth=g), net_debt, shares)["per_share"] - target_price
+        return scenario_value(base_revenue, replace(sc, growth=g), net_debt, shares, bridge)["per_share"] - target_price
     try:
         flo, fhi = f(lo), f(hi)
     except ValueError:

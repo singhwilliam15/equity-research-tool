@@ -45,12 +45,17 @@ _MAP = {
     "investments": ["Investments And Advances", "Available For Sale Securities"],
     "staff_cost": ["Salaries And Wages"],
     "opex": ["General And Administrative Expense", "Operating Expense"],
+    # equity bridge (row names checked against Yahoo balance sheets for Reliance and TCS)
+    "minority_interest": ["Minority Interest"],
+    "short_term_investments": ["Other Short Term Investments", "Short Term Investments"],
+    "equity_investments": ["Long Term Equity Investment", "Investments In Other Ventures Under Equity Method"],
 }
 # which statement each line comes from
 _STMT = {c: "income" for c in ["revenue", "ebitda", "ebit", "net_income", "interest", "cogs",
                                "gross_profit", "sga", "pretax_income", "tax", "interest_income",
                                "net_interest_income", "staff_cost", "opex"]}
-_STMT.update({c: "balance" for c in ["net_loans", "investments"]})
+_STMT.update({c: "balance" for c in ["net_loans", "investments", "minority_interest",
+                                     "short_term_investments", "equity_investments"]})
 _STMT.update({c: "balance" for c in ["equity", "debt", "total_assets", "current_liabilities", "cash",
                                      "receivables", "inventory", "payables", "current_assets", "ppe",
                                      "total_liabilities", "retained_earnings", "long_term_debt",
@@ -76,6 +81,9 @@ def from_yfinance_frames(income: pd.DataFrame, balance: pd.DataFrame, cash: pd.D
         out[col] = s
     df = pd.DataFrame(out).reindex(columns=COLUMNS).sort_index()
     df = df[~df.index.duplicated(keep="last")].astype(float)
+    if "Cash And Cash Equivalents" not in balance.index:
+        # cash then came from Yahoo's combined "cash and short-term investments" row, which already holds them
+        df["short_term_investments"] = np.nan
     # yfinance often returns a blank or partial oldest year: keep only years with a P&L or balance sheet
     return df.dropna(subset=["revenue", "total_assets"], how="all")
 
