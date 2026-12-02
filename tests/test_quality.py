@@ -14,3 +14,13 @@ def test_shipped_reliance_items_validate_and_promoter_row_is_sourced():
     last = sh.iloc[-1]
     assert last["promoter_pct"] == 49.11 and pd.isna(last["pledged_pct_of_promoter"])   # pledge not stated, left blank
     assert str(last["source_url"]).startswith("http")
+
+
+def test_shipped_tata_steel_and_sun_items_validate_and_promoter_rows_are_sourced():
+    for ticker, promoter in (("TATASTEEL.NS", 33.19), ("SUNPHARMA.NS", 54.5)):
+        items = quality.load_items(ticker)
+        assert {i["type"] for i in items} == set(quality.ITEM_TYPES), ticker
+        assert all(quality.validate_item(i) == [] for i in items), ticker
+        last = quality.load_shareholding(ticker).iloc[-1]
+        assert last["promoter_pct"] == promoter and pd.isna(last["pledged_pct_of_promoter"]), ticker
+        assert str(last["source_url"]).startswith("http")
