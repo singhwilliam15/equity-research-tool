@@ -2,6 +2,8 @@
 
 <!-- LIVE APP LINK -->
 
+[![tests](https://github.com/singhwilliam15/equity-research-tool/actions/workflows/tests.yml/badge.svg)](https://github.com/singhwilliam15/equity-research-tool/actions/workflows/tests.yml)
+
 Macro to Margin is a Streamlit app that screens any listed company: growth, margins, ROE and ROCE (with DuPont), cash flow and leverage, valuation (multiples and a two-stage DCF with sensitivity) and peer comparison. Built to follow the analysis steps used in the auto sector report: measure, find the driver, test the cause, then check whether the price already reflects it.
 
 ## Project brief
