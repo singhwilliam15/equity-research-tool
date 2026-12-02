@@ -17,14 +17,13 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from er import quality
 
-URL = "https://www.ril.com/reports/RIL-Integrated-Annual-Report-2025-26.pdf"
-SRC = "Reliance Industries Integrated Annual Report 2025-26"
 BY = "Claude, first-pass; owner check pending"
 
 # (type, summary, page, start anchor, end anchor)
 CASES = {
     "RELIANCE.NS": dict(
         pdf=ROOT / "data" / "erp" / "raw" / "RELIANCE.NS_2026-03-31_annual_report.pdf", fy="FY2026",
+        src="Reliance Industries Integrated Annual Report 2025-26", url="https://www.ril.com/reports/RIL-Integrated-Annual-Report-2025-26.pdf",
         items=[
             ("related_party", "Board states there were no materially significant related-party transactions with a conflict of interest",
              72, "There were no materially significant related party transactions", "at large."),
@@ -39,7 +38,39 @@ CASES = {
             ("contingent_liability", "SEBI order on 2007 Reliance Petroleum share trades: Rs 447.27 crore disgorgement, Supreme Court judgment reserved",
              127, "On December 16, 2010, SEBI issued a show cause notice", "reserved the same for judgement."),
         ],
-        shareholding=dict(date="2026-03-31", promoter_pct=49.11, page=71, anchor="Total Shareholding of Promoter and Promoter Group"),
+        shareholding=dict(date="2026-03-31", promoter_pct=49.11, page=71, anchor="Total Shareholding of Promoter and Promoter Group", check="49.11%"),
+    ),
+    "TATASTEEL.NS": dict(
+        pdf=ROOT / "data" / "erp" / "raw" / "TATASTEEL.NS_2026-03-31_annual_report.pdf", fy="FY2026",
+        src="Tata Steel Integrated Report & Annual Accounts 2025-26", url="https://www.tatasteel.com/investors/",
+        items=[
+            ("related_party", "Board states no materially significant related-party transaction with a potential conflict of interest",
+             176, "The Company has not entered into any materially significant related party transaction", "at large."),
+            ("auditor_remark", "Statutory auditor's report carries no qualification, reservation, adverse remark or disclaimer",
+             160, "The said report does not contain any qualification", "disclaimer."),
+            ("auditor_remark", "Key audit matter: assessment of litigations and related contingent-liability disclosures",
+             288, "Assessment of litigations and related disclosures of contingent liabilities", "key audit matter."),
+            ("contingent_liability", "Standalone: income-tax disputes pending in appeal of Rs 3,982.47 crore, possible but not probable",
+             381, "As at March 31, 2026, there are matters and/or disputes pending in appeal amounting to", "4,093.71 crore)."),
+        ],
+        shareholding=dict(date="2026-03-31", promoter_pct=33.19, page=39, anchor="Promoter and Promoter Group 414,35,94,780 33.19", check="33.19"),
+    ),
+    "SUNPHARMA.NS": dict(
+        pdf=ROOT / "data" / "erp" / "raw" / "SUNPHARMA.NS_2026-03-31_annual_report.pdf", fy="FY2026",
+        src="Sun Pharmaceutical Industries Annual Report 2025-26", url="https://www.sunpharma.com/investors",
+        items=[
+            ("related_party", "Company states it entered no materially significant related-party transaction with a potential conflict",
+             96, "the Company did not enter into any materially significant related party transaction", "interests of the Company."),
+            ("auditor_remark", "Statutory auditor's report for FY2026 issued with an unmodified opinion",
+             58, "Report for the financial year 2025-26 has been issued", "unmodified opinion."),
+            ("auditor_remark", "Key audit matter: tax litigations and recognition of deferred tax assets",
+             150, "Tax litigations and recognition of deferred tax assets", "Key Audit Matter."),
+            ("contingent_liability", "Standalone: disputed income tax (company appeals) Rs 5,608.5 million vs 13,457.5 million a year earlier",
+             201, "b Liabilities disputed", "5,608.5 13,457.5"),
+            ("contingent_liability", "Standalone: Drug Price Equalisation Account demand of Rs 3,474.2 million",
+             201, "c Drug Price Equalisation Account", "3,474.2 3,474.2"),
+        ],
+        shareholding=dict(date="2026-03-31", promoter_pct=54.5, page=100, anchor="Promoters & Promoter Group 1,307,119,535 54.5", check="54.5"),
     ),
 }
 
@@ -62,7 +93,7 @@ def main(ticker: str) -> None:
     items = []
     for typ, summary, pg, a, b in c["items"]:
         q, passage = cut(pages, pg, a, b)
-        it = dict(type=typ, fy=c["fy"], summary=summary, quote=q, passage=passage, source=SRC, source_url=URL,
+        it = dict(type=typ, fy=c["fy"], summary=summary, quote=q, passage=passage, source=c['src'], source_url=c['url'],
                   page=pg, reviewed_by=BY)
         bad = quality.validate_item(it)
         if bad:
@@ -73,11 +104,11 @@ def main(ticker: str) -> None:
     (out / f"{ticker}.json").write_text(json.dumps({"items": items}, indent=1, ensure_ascii=False), encoding="utf8")
     s = c["shareholding"]
     sq = squash(pages[s["page"] - 1])
-    assert squash(s["anchor"]) in sq and "49.11%" in sq
+    assert squash(s["anchor"]) in sq and s["check"] in sq
     sh = quality.SHAREHOLDING_DIR
     sh.mkdir(parents=True, exist_ok=True)
-    row = (f"{s['date']},{s['promoter_pct']},,,,\"{SRC}, page {s['page']} (distribution of shareholding as on 31 March 2026; "
-           f"pledge and FII/DII split not stated)\",{URL},{date.today().isoformat()}")
+    row = (f"{s['date']},{s['promoter_pct']},,,,\"{c['src']}, page {s['page']} (distribution of shareholding as on 31 March 2026; "
+           f"pledge and FII/DII split not stated)\",{c['url']},{date.today().isoformat()}")
     (sh / f"{ticker}.csv").write_text(",".join(quality.SHAREHOLDING_COLUMNS) + "\n" + row + "\n", encoding="utf8")
     print(ticker, len(items), "items;", "promoter", s["promoter_pct"])
 
