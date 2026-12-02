@@ -89,3 +89,28 @@ def test_fade_lowers_value_and_implied_growth_uses_it():
     sc = _sc(fade_years=5)
     g = v.implied_growth(faded, 1000, sc, 100, 10)
     assert g == pytest.approx(0.12, abs=1e-6)                        # the reverse view recovers the stage-1 rate
+
+
+# ---------------------------------------------------------------- step 7: terminal reinvestment tied to growth
+def test_terminal_value_with_ronic_by_hand():
+    tv, fcff, reinvest = v.terminal_value_ronic(100, 0.04, 0.10, 0.20)
+    assert reinvest == pytest.approx(0.20)                     # 0.04 / 0.20
+    assert fcff == pytest.approx(83.2)                         # NOPAT 104 x (1 - 0.20)
+    assert tv == pytest.approx(1386.6667, rel=1e-6)            # 83.2 / 0.06
+
+
+@pytest.mark.parametrize("g, nopat_next", [(0.02, 102.0), (0.05, 105.0)])
+def test_growth_adds_no_value_when_ronic_equals_discount(g, nopat_next):
+    tv, _, _ = v.terminal_value_ronic(100, g, 0.10, 0.10)
+    assert tv == pytest.approx(nopat_next / 0.10)              # 1,020 and 1,050: NOPAT_{n+1} / discount, whatever g is
+
+
+def test_ronic_must_be_positive_and_none_keeps_old_formula():
+    with pytest.raises(ValueError):
+        v.terminal_value_ronic(100, 0.04, 0.10, 0)
+    with pytest.raises(ValueError):
+        v.terminal_value_ronic(100, 0.04, 0.10, -0.05)
+    old = v.scenario_value(1000, _sc(), 100, 10)
+    assert np.isnan(old["terminal_reinvestment"])
+    new = v.scenario_value(1000, _sc(ronic=0.20), 100, 10)
+    assert new["terminal_reinvestment"] == pytest.approx(0.04 / 0.20)

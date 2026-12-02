@@ -175,6 +175,7 @@ class Scenario:
     terminal_growth: float
     years: int = 10
     fade_years: int = 0    # last N years of stage 1: growth falls in a straight line to terminal growth (0 = no fade)
+    ronic: float | None = None   # return on new invested capital in perpetuity; None = old terminal formula
 
 
 def growth_path(sc: "Scenario") -> list[float]:
@@ -209,16 +210,35 @@ def project(base_revenue: float, sc: Scenario) -> pd.DataFrame:
     return pd.DataFrame(rows).set_index("year")
 
 
+def terminal_value_ronic(nopat_n: float, g: float, discount: float, ronic: float) -> tuple[float, float, float]:
+    """Terminal value when reinvestment is tied to growth: growth g needs reinvestment g / ronic of NOPAT.
+
+    NOPAT_{n+1} = NOPAT_n x (1 + g); terminal FCFF = NOPAT_{n+1} x (1 - g / ronic); TV = FCFF / (discount - g).
+    Returns (terminal value, terminal FCFF, reinvestment rate g / ronic). ronic <= 0 is an error.
+    """
+    if ronic <= 0:
+        raise ValueError("Return on new capital must be above zero.")
+    if discount <= g:
+        raise ValueError("Discount rate must be higher than terminal growth.")
+    reinvest = g / ronic
+    fcff = nopat_n * (1 + g) * (1 - reinvest)
+    return fcff / (discount - g), fcff, reinvest
+
+
 def scenario_value(base_revenue: float, sc: Scenario, net_debt: float, shares: float) -> dict:
     if sc.discount <= sc.terminal_growth:
         raise ValueError("Discount rate must be higher than terminal growth.")
     p = project(base_revenue, sc)
     pv_explicit = float((p["fcff"] * p["discount_factor"]).sum())
-    terminal = p["fcff"].iloc[-1] * (1 + sc.terminal_growth) / (sc.discount - sc.terminal_growth)
+    if sc.ronic is None:
+        terminal = p["fcff"].iloc[-1] * (1 + sc.terminal_growth) / (sc.discount - sc.terminal_growth)
+        reinvest = float("nan")
+    else:
+        terminal, _, reinvest = terminal_value_ronic(p["nopat"].iloc[-1], sc.terminal_growth, sc.discount, sc.ronic)
     pv_terminal = float(terminal * p["discount_factor"].iloc[-1])
     ev = pv_explicit + pv_terminal
     return {"ev": ev, "pv_explicit": pv_explicit, "pv_terminal": pv_terminal,
-            "terminal_share": pv_terminal / ev if ev else float("nan"),
+            "terminal_share": pv_terminal / ev if ev else float("nan"), "terminal_reinvestment": reinvest,
             "per_share": (ev - net_debt) / shares, "flows": p}
 
 

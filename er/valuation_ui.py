@@ -247,6 +247,14 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
                 discount=_pin("Discount rate (%)", d0.discount, k + "_r", 0.25, 1, 30),
                 terminal_growth=_pin("Terminal growth (%)", d0.terminal_growth, k + "_tg", 0.25, 0, 8),
                 years=years, fade_years=fade)
+    roic_last = m["roic"].dropna().iloc[-1] if "roic" in m and m["roic"].notna().any() else float("nan")
+    ronic_default = float(min(max(roic_last, disc), 0.30)) if pd.notna(roic_last) else float(disc)
+    ronic = _pin("Return on new capital in perpetuity (%)", ronic_default, f"{ticker}_ronic", 0.5, 1, 60,
+                 help="Shared by all cases. Terminal reinvestment = terminal growth / this return.")
+    st.caption("Terminal value ties reinvestment to growth: reinvestment rate = terminal growth / return on new capital. "
+               "Setting it equal to the discount rate means growth adds no value, the usual conservative check. "
+               f"Default: latest ROIC ({_pct(roic_last)}), held between the discount rate and 30%.")
+    scs = {k: replace(sc_, ronic=ronic) for k, sc_ in scs.items()}
     guide_src = st.text_input("Source for the management-guided case (link, document, date, quote)", "",
                               key=f"{ticker}_guide_src",
                               help="Paste where the guidance came from. The guidance tracker (Phase 4) will fill this automatically.")
@@ -266,11 +274,13 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
         summ = pd.DataFrame({case: {"Value per share (Rs)": r["per_share"],
                                     "vs price": r["per_share"] / price - 1,
                                     "Enterprise value": r["ev"],
-                                    "Terminal value share of EV": r["terminal_share"]}
+                                    "Terminal value share of EV": r["terminal_share"],
+                                    "Terminal reinvestment rate": r["terminal_reinvestment"]}
                              for case, r in results.items()})
         st.dataframe(summ.style.format({c: "{:,.1f}" for c in summ.columns}, na_rep="n/a")
                      .format("{:+.0%}", subset=pd.IndexSlice["vs price", :])
-                     .format("{:.0%}", subset=pd.IndexSlice["Terminal value share of EV", :]), width="stretch")
+                     .format("{:.0%}", subset=pd.IndexSlice["Terminal value share of EV", :])
+                     .format("{:.1%}", subset=pd.IndexSlice["Terminal reinvestment rate", :], na_rep="n/a"), width="stretch")
         high_tv = [c for c, r in results.items() if r["terminal_share"] > 0.75]
         if high_tv:
             st.warning("More than 75% of the value sits in the terminal value for: " + ", ".join(high_tv) +
