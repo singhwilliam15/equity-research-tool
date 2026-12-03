@@ -301,7 +301,8 @@ def test_shipped_notes_are_present_and_titan_gold_figure_is_entered():
     assert "L&T Finance" in assumptions.for_company("LT.NS")["segment_notes"]
     assert "CERC" in assumptions.for_company("NTPC.NS")["segment_notes"] or "Regulatory Commission" in assumptions.for_company("NTPC.NS")["segment_notes"]
     g = assumptions.for_company("TITAN.NS")["gold_metal_loans"]
-    assert g["by_year"] == {2026: 16070.0} and g["items"][2026]["page"] == 424 and "17.2" in g["items"][2026]["source"]
+    assert g["by_year"] == {2025: 7810.0, 2026: 16070.0} and g["items"][2026]["page"] == 424 and "17.2" in g["items"][2026]["source"]
+    assert 767 + 7043 == g["by_year"][2025]                                         # comparative column of the same note
     assert 552 + 15518 == g["by_year"][2026]                                                # secured + unsecured parts of the note
     import pandas as pd
     snap = pd.read_csv("data/snapshots/companies/TITAN.NS.csv").set_index("year").loc[2026]

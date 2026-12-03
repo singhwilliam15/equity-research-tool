@@ -18,6 +18,12 @@
             "fy": "FY2026 (31 March 2026)",
             "source": "Titan Company Limited Annual Report 2025-26, consolidated financial statements, note 17.2 Gold on loan (secured 552 + unsecured 15,518 = 16,070 crore; balance sheet line on page 374). Titan's own debt ratios exclude it (page 359)",
             "page": 424
+          },
+          "2025": {
+            "value": 7810,
+            "fy": "FY2025 (31 March 2025)",
+            "source": "Titan Company Limited Annual Report 2025-26, consolidated financial statements, note 17.2 Gold on loan, comparative column 'As at 31st March 2025' (secured 767 + unsecured 7,043 = 7,810 crore)",
+            "page": 424
           }
         }
       }
