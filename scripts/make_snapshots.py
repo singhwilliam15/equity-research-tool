@@ -31,6 +31,6 @@ for t in targets:
     if r.data is None or r.is_fallback:
         print(f"{t}: FAILED ({r.meta['note']})")
         continue
-    p = fetch.save_snapshot(t, r.data, r.source, r.as_of, r.meta["unit"], r.meta["info"])
+    p = fetch.save_snapshot(t, r.data, r.source, r.as_of, r.meta["unit"], r.meta["info"], r.meta.get("period_ends"), r.meta.get("fx_note", ""))
     filled = int(r.data.notna().sum().sum()); total = r.data.size
     print(f"{t}: {len(r.data)} years {list(r.data.index)}, {filled}/{total} cells filled -> {p.name}")

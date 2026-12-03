@@ -151,7 +151,7 @@ def test_every_showcase_company_has_peers_with_a_reason_and_a_snapshot():
             assert p["reason"].strip(), p
             assert fetch.snapshot_path(p["ticker"]).exists(), p["ticker"]            # peer snapshots are shipped
     assert peers.load("DMART.NS")["peers"] == [] and peers.default_text("DMART.NS") == ""     # other tickers: empty box
-    assert peers.default_text("TCS.NS") == "HCLTECH.NS, WIPRO.NS, TECHM.NS"
+    assert peers.default_text("TCS.NS") == "INFY.NS, HCLTECH.NS, WIPRO.NS, TECHM.NS"
     assert peers.default_text("TCS.NS", include_self=True).startswith("TCS.NS, ")
 
 
@@ -169,7 +169,7 @@ def test_football_field_has_a_peer_row_with_the_network_off(monkeypatch):
         assert res.data is not None, t                                              # the company itself still loads
         table, warns, notes = peers.peer_multiples([p["ticker"] for p in peers.load(t)["peers"]], fetch.fetch_company)
         assert table is not None and len(table) >= 1, (t, warns)
-        assert all("saved snapshot" in n for n in notes)
+        assert all("saved snapshot" in n or "converted" in n for n in notes)
         last = res.data.dropna(how="all").iloc[-1]
         shares = 10.0
         rows = v.football_rows({}, None, last, shares, None, table)
@@ -272,3 +272,60 @@ def test_minority_market_value_is_read_from_the_assumptions_file_and_ships_empty
     assert assumptions.for_company("R.NS", p)["minority_interest_market"]["value"] == 300.0
     assert assumptions.for_company("S.NS", p)["minority_interest_market"] is None
     assert assumptions.for_company("RELIANCE.NS")["minority_interest_market"] is None      # nothing is filled from memory
+
+
+# ------------------------------------------------------------ review round 3: currency conversion and period length
+def test_convert_currency_uses_year_end_rate_for_balance_and_average_for_income():
+    idx = pd.date_range("2024-04-01", "2025-03-31", freq="D")
+    fx = pd.Series([80.0] * 183 + [90.0] * 182, index=idx)                 # 80 for Apr-Sep, 90 for Oct-Mar
+    raw = pd.DataFrame({"revenue": [100.0], "cfo": [10.0], "total_assets": [1000.0], "shares_out": [10.0]}, index=[2025])
+    out = fetch.convert_currency(raw, {2025: "2025-03-31"}, fx)
+    avg = (183 * 80 + 182 * 90) / 365                                       # 84.9863
+    assert out.loc[2025, "revenue"] == pytest.approx(100 * avg) and out.loc[2025, "cfo"] == pytest.approx(10 * avg)
+    assert out.loc[2025, "total_assets"] == pytest.approx(1000 * 90.0)      # last rate on or before 31 March
+    assert out.loc[2025, "shares_out"] == 10.0                              # a share count is not money
+    assert raw.loc[2025, "revenue"] == 100.0                                # input untouched
+
+
+def test_convert_currency_leaves_nan_when_the_year_has_no_rate_or_date():
+    fx = pd.Series([80.0], index=pd.to_datetime(["2020-01-01"]))
+    raw = pd.DataFrame({"revenue": [100.0, 200.0]}, index=[2025, 2026])
+    out = fetch.convert_currency(raw, {2025: "2025-03-31"}, fx)           # 2026 has no date; 2025 has no recent rate
+    assert out["revenue"].isna().all()
+
+
+def test_latest_period_months_and_the_twelve_month_rule():
+    ok = {2024: "2024-03-31", 2025: "2025-03-31"}
+    assert fetch.latest_period_months(ok) == pytest.approx(12.0, abs=0.1)
+    assert fetch.period_is_twelve_months(fetch.latest_period_months(ok))
+    long = {2022: "2022-12-31", 2024: "2024-03-31"}                         # 15 months
+    assert fetch.latest_period_months(long) == pytest.approx(15.0, abs=0.1)
+    assert not fetch.period_is_twelve_months(15.0) and not fetch.period_is_twelve_months(27.0)
+    assert fetch.period_is_twelve_months(None) and fetch.latest_period_months({2025: "2025-03-31"}) is None
+
+
+def test_a_peer_with_a_long_period_is_left_out_with_a_note():
+    class R:
+        data = pd.DataFrame({"net_income": [50.0], "equity": [400.0], "revenue": [1000.0], "ebitda": [200.0],
+                             "ebit": [150.0], "debt": [100.0], "cash": [50.0]}, index=[2026])
+        meta = {"info": {"currentPrice": 100.0, "sharesOutstanding": 100.0}, "divisor": 10.0,
+                "period_ends": {2023: "2022-12-31", 2024: "2024-03-31"}}
+        is_fallback, as_of = False, "2026-12-03"
+    table, warns, _ = peers.peer_multiples(["LONG.NS"], lambda t: R())
+    assert table is None and "not 12" in warns[0] and "LONG.NS" in warns[0]
+
+
+def test_nestle_is_left_out_and_infosys_is_in_rupees_offline(monkeypatch):
+    _offline(monkeypatch)
+    n = fetch.fetch_company("NESTLEIND.NS")
+    assert not fetch.period_is_twelve_months(fetch.latest_period_months(n.meta["period_ends"]))
+    i = fetch.fetch_company("INFY.NS")                                       # saved in rupees, with the conversion note
+    assert i.data["revenue"].iloc[-1] > 100000 and "converted" in i.meta["fx_note"]
+    table, warns, notes = peers.peer_multiples(["INFY.NS", "NESTLEIND.NS"], fetch.fetch_company)
+    assert list(table.index) == ["INFY.NS"] and any("NESTLEIND" in w for w in warns)
+    assert 5 < table.loc["INFY.NS", "pe"] < 80                               # a sensible rupee P/E, not a USD/INR mismatch
+
+
+def test_infosys_and_indigo_paints_are_default_peers():
+    assert "INFY.NS" in peers.default_text("TCS.NS") and "INDIGOPNTS.NS" in peers.default_text("ASIANPAINT.NS")
+    assert fetch.snapshot_path("INFY.NS").exists() and fetch.snapshot_path("INDIGOPNTS.NS").exists()

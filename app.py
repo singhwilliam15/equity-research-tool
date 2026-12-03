@@ -147,6 +147,8 @@ sector = info.get("sector")
 SRC = f"Source: {source}, as of {as_of}. Units: {unit}. Fiscal years {int(df.index[0])} to {int(df.index[-1])}."
 if res is not None and res.is_fallback:
     SRC += " (SAVED SNAPSHOT, not live.)"
+if res is not None and res.meta.get("fx_note"):
+    SRC += " " + res.meta["fx_note"]
 
 default_price = float(info.get("currentPrice") or info.get("regularMarketPrice") or 0.0)
 divisor = res.meta.get("divisor", 1e7) if res is not None else 1e7

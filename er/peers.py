@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from . import valuation as v
+from . import fetch, valuation as v
 
 PEERS_FILE = Path(__file__).resolve().parent.parent / "data" / "peers.json"
 
@@ -40,7 +40,16 @@ def peer_multiples(tickers: list[str], load_company) -> tuple[pd.DataFrame | Non
         if r.data is None or not price or not sh:
             warns.append(f"{p}: price or share count not available, so it is left out of the peer multiples.")
             continue
+        months = fetch.latest_period_months(r.meta.get("period_ends"))
+        if not fetch.period_is_twelve_months(months):
+            warns.append(f"{p}: left out of the peer multiples. Its latest statement period looks like {months:.0f} months, "
+                         "not 12 (the gap to the previous period end in Yahoo's data; a skipped year or a change of "
+                         "year end can cause this), so its multiples would not compare with a 12-month company. "
+                         "Check its annual report.")
+            continue
         rows[p] = {k: v.multiples(price, sh, r.data.dropna(how="all"))[k] for k in v.MULTIPLE_KEYS}
         if r.is_fallback:
             notes.append(f"{p}: saved snapshot from {r.as_of}")
+        if (r.meta or {}).get("fx_note"):
+            notes.append(f"{p}: statements converted from another currency (see the Data tab note for that company)")
     return (pd.DataFrame(rows).T if rows else None), warns, notes

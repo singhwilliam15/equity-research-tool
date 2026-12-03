@@ -74,6 +74,9 @@ def _pick(frame: pd.DataFrame, names: list[str]) -> pd.Series:
 def from_yfinance_frames(income: pd.DataFrame, balance: pd.DataFrame, cash: pd.DataFrame) -> pd.DataFrame:
     """Turn the three yfinance statements into the common schema (testable without network)."""
     frames = {"income": income, "balance": balance, "cash": cash}
+    ends = {}
+    for col_ in income.columns:                       # fiscal year -> the date that period ended (kept for checks and FX)
+        ends[pd.Timestamp(col_).year] = pd.Timestamp(col_).date().isoformat()
     out = {}
     for col in COLUMNS:
         s = _pick(frames[_STMT[col]], _MAP[col])
@@ -85,7 +88,9 @@ def from_yfinance_frames(income: pd.DataFrame, balance: pd.DataFrame, cash: pd.D
         # cash then came from Yahoo's combined "cash and short-term investments" row, which already holds them
         df["short_term_investments"] = np.nan
     # yfinance often returns a blank or partial oldest year: keep only years with a P&L or balance sheet
-    return df.dropna(subset=["revenue", "total_assets"], how="all")
+    df = df.dropna(subset=["revenue", "total_assets"], how="all")
+    df.attrs["period_ends"] = {int(y): ends[int(y)] for y in df.index if int(y) in ends}
+    return df
 
 
 def fetch_live(ticker: str):

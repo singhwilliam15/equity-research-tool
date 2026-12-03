@@ -8,6 +8,7 @@ from __future__ import annotations
 from datetime import date
 from pathlib import Path
 from typing import NamedTuple
+import numpy as np
 import pandas as pd
 
 from . import data as _data
@@ -43,7 +44,8 @@ def snapshot_path(ticker: str) -> Path:
     return SNAP_DIR / f"{ticker.upper()}.csv"
 
 
-def save_snapshot(ticker: str, df: pd.DataFrame, source: str, as_of: str, unit: str, info: dict) -> Path:
+def save_snapshot(ticker: str, df: pd.DataFrame, source: str, as_of: str, unit: str, info: dict,
+                  period_ends: dict | None = None, fx_text: str = "") -> Path:
     out = df.copy()
     out.index.name = "year"
     out["source"], out["as_of"], out["unit"] = source, as_of, unit
@@ -54,6 +56,8 @@ def save_snapshot(ticker: str, df: pd.DataFrame, source: str, as_of: str, unit: 
     # price and share count (raw units) as of the snapshot date, so peer multiples work offline
     out["price"] = info.get("currentPrice") or info.get("regularMarketPrice") or float("nan")
     out["shares_raw"] = info.get("sharesOutstanding") or float("nan")
+    out["period_end"] = [(period_ends or {}).get(int(y), "") for y in out.index]
+    out["fx_note"] = fx_text or ""
     SNAP_DIR.mkdir(parents=True, exist_ok=True)
     p = snapshot_path(ticker)
     out.to_csv(p)
@@ -72,6 +76,10 @@ def load_snapshot(ticker: str) -> Fetched | None:
                      "industry": first.get("industry") if pd.notna(first.get("industry")) else None,
                      "currency": first.get("currency") if pd.notna(first.get("currency")) else None},
             "unit": first.get("unit", ""), "note": ""}
+    if "period_end" in raw.columns:
+        meta["period_ends"] = {int(y): str(v) for y, v in raw["period_end"].items() if pd.notna(v) and str(v)}
+    if pd.notna(first.get("fx_note")) and str(first.get("fx_note")):
+        meta["fx_note"] = str(first["fx_note"])
     if pd.notna(first.get("price")) and pd.notna(first.get("shares_raw")):
         meta["info"]["currentPrice"] = float(first["price"])               # dated by the snapshot's as_of
         meta["info"]["sharesOutstanding"] = float(first["shares_raw"])
@@ -112,6 +120,65 @@ def merge_history(df: pd.DataFrame, history: pd.DataFrame | None) -> pd.DataFram
     return df.combine_first(history).sort_index()[list(df.columns)]
 
 
+def convert_currency(raw: pd.DataFrame, period_ends: dict, fx_daily: pd.Series) -> pd.DataFrame:
+    """Statements in another currency, restated at `fx_daily` (units of the price currency per unit of statement currency).
+
+    Balance-sheet lines use the rate on the last trading day on or before the period end; income and cash-flow
+    lines use the average daily rate over the 12 months to the period end. Share counts are not money and are
+    not converted. A year without a period-end date is left as NaN, never guessed."""
+    from .data import _STMT
+    fx = fx_daily.dropna().copy()
+    fx.index = pd.DatetimeIndex(fx.index).tz_localize(None).normalize()
+    out = raw.copy()
+    for year in out.index:
+        end = period_ends.get(int(year))
+        if end is None:
+            out.loc[year, :] = np.nan
+            continue
+        end = pd.Timestamp(end)
+        upto = fx[fx.index <= end]
+        window = fx[(fx.index > end - pd.Timedelta(days=365)) & (fx.index <= end)]
+        if upto.empty or window.empty or upto.index[-1] < end - pd.Timedelta(days=10):
+            out.loc[year, :] = np.nan
+            continue
+        end_rate, avg_rate = float(upto.iloc[-1]), float(window.mean())
+        for col in out.columns:
+            if col == "shares_out":
+                continue
+            out.loc[year, col] = raw.loc[year, col] * (end_rate if _STMT.get(col) == "balance" else avg_rate)
+    return out
+
+
+def fx_note(stmt_ccy: str, price_ccy: str) -> str:
+    return (f"Yahoo reports this company's statements in {stmt_ccy} while its price is in {price_ccy}. They are converted to "
+            f"{price_ccy} using {stmt_ccy}/{price_ccy} (Yahoo {stmt_ccy}{price_ccy}=X): the rate at each fiscal year end for "
+            "balance-sheet lines and the 12-month average rate for income and cash-flow lines. Check against the "
+            f"company's own {price_ccy} reporting.")
+
+
+def fetch_fx(stmt_ccy: str, price_ccy: str) -> pd.Series:
+    import yfinance as yf
+    s = yf.Ticker(f"{stmt_ccy}{price_ccy}=X").history(period="max", auto_adjust=False)["Close"].dropna()
+    if s.empty:
+        raise RuntimeError(f"no {stmt_ccy}/{price_ccy} exchange-rate history returned")
+    return s
+
+
+def latest_period_months(period_ends: dict | None) -> float | None:
+    """Length in months of the latest period, from the gap to the previous period end in the data.
+    None when it cannot be told (fewer than two period ends)."""
+    if not period_ends or len(period_ends) < 2:
+        return None
+    ds = sorted(pd.Timestamp(v) for v in period_ends.values())
+    return (ds[-1] - ds[-2]).days / 30.4375
+
+
+def period_is_twelve_months(months: float | None) -> bool:
+    """True when the latest period is about 12 months (11 to 13), or its length is unknown; False if it is different
+    or if the data skips a year, so the gap says nothing about the period itself."""
+    return months is None or 11.0 <= months <= 13.0
+
+
 def fetch_company(ticker: str) -> Fetched:
     """Live data (or the saved snapshot), with any hand-entered history file merged underneath."""
     res = _fetch_core(ticker)
@@ -130,11 +197,18 @@ def _fetch_core(ticker: str) -> Fetched:
     ticker = ticker.strip().upper()
     try:
         raw, info = _data.fetch_live(ticker)
+        period_ends = dict(raw.attrs.get("period_ends", {}))
+        note_fx = ""
+        stmt_ccy, price_ccy = (info.get("financialCurrency") or "").upper(), (info.get("currency") or "").upper()
+        if stmt_ccy and price_ccy and stmt_ccy != price_ccy:
+            # statements and price in different currencies: restate rather than show wrong multiples
+            raw = convert_currency(raw, period_ends, fetch_fx(stmt_ccy, price_ccy))
+            note_fx = fx_note(stmt_ccy, price_ccy)
         divisor, unit = unit_for(info.get("currency"))
         df = rescale(raw, divisor)
         if df.dropna(how="all").empty:
             raise RuntimeError("Yahoo returned empty statements.")
-        meta = {"info": info, "unit": unit, "note": "", "divisor": divisor}
+        meta = {"info": info, "unit": unit, "note": "", "divisor": divisor, "period_ends": period_ends, "fx_note": note_fx}
         return Fetched(df, date.today().isoformat(), "Yahoo Finance via yfinance", False, meta)
     except Exception as e:  # any failure: network, rate limit, bad ticker
         snap = load_snapshot(ticker)
