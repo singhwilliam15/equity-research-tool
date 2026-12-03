@@ -3,12 +3,30 @@ Snapshots are real pulls labelled with source and date; nothing is estimated."""
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from er import fetch
+import json
+from er import fetch, peers as peers_mod
 
 SHOWCASE = ["HDFCBANK.NS", "LT.NS", "TATASTEEL.NS", "TCS.NS", "TITAN.NS",
             "SUNPHARMA.NS", "RELIANCE.NS", "BRITANNIA.NS", "ASIANPAINT.NS", "NTPC.NS"]
 
-for t in (sys.argv[1:] or SHOWCASE):
+def peer_tickers() -> list[str]:
+    doc = json.loads(peers_mod.PEERS_FILE.read_text(encoding="utf8"))
+    out = []
+    for e in doc["companies"].values():
+        out += [p["ticker"] for p in e["peers"] if p["ticker"] not in out and p["ticker"] not in SHOWCASE]
+    return out
+
+
+# default: the ten showcase companies' peers (saved with price and share count so peer multiples work offline).
+# pass tickers to refresh specific ones; pass "--showcase" to refresh the ten showcase companies as well.
+args = sys.argv[1:]
+if not args:
+    targets = peer_tickers()
+elif args == ["--showcase"]:
+    targets = SHOWCASE + peer_tickers()
+else:
+    targets = args
+for t in targets:
     r = fetch.fetch_company(t)
     if r.data is None or r.is_fallback:
         print(f"{t}: FAILED ({r.meta['note']})")

@@ -6,7 +6,7 @@ import streamlit as st
 
 from contextlib import contextmanager
 
-from er import (assumptions, banks, banks_ui, nbfc, data, fetch, guidance, interpret, macro, macro_ui, metrics, quality, quality_ui, reconcile,
+from er import (assumptions, banks, banks_ui, nbfc, data, fetch, guidance, interpret, macro, macro_ui, metrics, peers as peers_mod, quality, quality_ui, reconcile,
                 reconcile_ui, scores, valuation_ui)
 from er.schema import COLUMNS, LABELS
 
@@ -359,7 +359,8 @@ with T['Peers'], guard('Peers'):
     st.markdown("Compare latest-year metrics across companies, calculated the same way for each.")
     default_peers = ("HDFCBANK.NS, ICICIBANK.NS, SBIN.NS, KOTAKBANK.NS, AXISBANK.NS" if IS_BANK
                      else "BAJFINANCE.NS, CHOLAFIN.NS, SHRIRAMFIN.NS, MUTHOOTFIN.NS" if IS_NBFC
-                     else "TCS.NS, INFY.NS, WIPRO.NS")
+                     else peers_mod.default_text(ticker, include_self=True) if peers_mod.load(ticker or "")["peers"]
+                     else "")
     peers = [p.strip().upper() for p in st.text_input("Tickers, comma separated", default_peers).split(",") if p.strip()]
     if IS_BANK or IS_NBFC:
         st.caption(f"{'Bank' if IS_BANK else 'NBFC'} peers are compared on lender measures. Margin figures are proxies "

@@ -9,7 +9,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from . import assumptions, banks, erp as erp_mod, metrics, valuation as v
+from . import assumptions, banks, erp as erp_mod, metrics, peers as peers_mod, valuation as v
 
 MACRO_FILE = Path(__file__).resolve().parent.parent / "data" / "snapshots" / "macro" / "valuation_inputs.json"
 CASES = ["Bear", "Base", "Bull", "Management-guided"]
@@ -186,19 +186,23 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
     prices = price_res.meta["fy"] if price_res is not None and price_res.data is not None else None
     hist = (v.historical_multiples(df, prices, price_res.meta.get("split_factor"))
             if prices is not None else pd.DataFrame(columns=v.MULTIPLE_KEYS))
-    peers_txt = st.text_input("Peer tickers for multiples (comma separated)", "", key=f"{ticker}_peers",
-                              help="Example: INFY.NS, WIPRO.NS. Peers' multiples use their latest statements and Yahoo price.")
-    peer_rows = {}
-    for p in [x.strip().upper() for x in peers_txt.split(",") if x.strip()]:
-        r_ = load_company(p)
-        pinfo = r_.meta.get("info", {})
-        pp = pinfo.get("currentPrice") or pinfo.get("regularMarketPrice")
-        sh = (pinfo.get("sharesOutstanding") or 0) / r_.meta.get("divisor", 1e7) if r_.data is not None else 0
-        if r_.data is None or not pp or not sh:
-            st.warning(f"{p}: price or share count not available, so it is left out of the peer multiples.")
-            continue
-        peer_rows[p] = {k: v.multiples(pp, sh, r_.data.dropna(how="all"))[k] for k in v.MULTIPLE_KEYS}
-    peers_df = pd.DataFrame(peer_rows).T if peer_rows else None
+    pe_default = peers_mod.load(ticker)
+    peers_txt = st.text_input("Peer tickers for multiples (comma separated)", peers_mod.default_text(ticker),
+                              key=f"{ticker}_peers",
+                              help="Example: WIPRO.NS, TECHM.NS. Peers' multiples use their latest statements and price. "
+                                   "Defaults come from data/peers.json; edit freely.")
+    if pe_default["peers"]:
+        with st.expander("Why these peers"):
+            for x in pe_default["peers"]:
+                st.write(f"- **{x['ticker']}**: {x['reason']}")
+            st.caption((pe_default["note"] + " " if pe_default["note"] else "") + "A starting list chosen by Claude "
+                       "and not checked by the owner; every ticker was tested for statements on 2026-12-03.")
+    peers_df, peer_warns, peer_notes = peers_mod.peer_multiples(
+        [x.strip().upper() for x in peers_txt.split(",") if x.strip()], load_company)
+    for w_ in peer_warns:
+        st.warning(w_)
+    if peer_notes:
+        st.caption("Peers from saved snapshots, with the price on that date: " + "; ".join(peer_notes) + ".")
     tbl = {}
     for k in v.MULTIPLE_KEYS:
         row = {"Now": mu[k]}

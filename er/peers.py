@@ -1,0 +1,46 @@
+"""Default peers for the showcase companies (data/peers.json) and peer multiples from live data or saved snapshots."""
+from __future__ import annotations
+import json
+from pathlib import Path
+
+import pandas as pd
+
+from . import valuation as v
+
+PEERS_FILE = Path(__file__).resolve().parent.parent / "data" / "peers.json"
+
+
+def load(ticker: str, path: Path | None = None) -> dict:
+    """{'peers': [{'ticker', 'reason'}], 'note': str} for a ticker; empty for anything not in the file."""
+    try:
+        doc = json.loads(Path(path or PEERS_FILE).read_text(encoding="utf8"))
+    except (OSError, ValueError):
+        return {"peers": [], "note": ""}
+    e = doc.get("companies", {}).get(ticker.upper(), {})
+    return {"peers": list(e.get("peers", [])), "note": e.get("note", "") or ""}
+
+
+def default_text(ticker: str, include_self: bool = False, path: Path | None = None) -> str:
+    """Comma-separated peer tickers for a text box; empty for a ticker with no entry."""
+    p = [x["ticker"] for x in load(ticker, path)["peers"]]
+    return ", ".join(([ticker.upper()] if include_self and p else []) + p)
+
+
+def peer_multiples(tickers: list[str], load_company) -> tuple[pd.DataFrame | None, list[str], list[str]]:
+    """Peers' current multiples from each peer's latest statements and price.
+
+    load_company(ticker) returns an er.fetch.Fetched. A peer is left out, with a plain message, when its price
+    or share count is missing. Returns (table or None, warnings, notes naming any saved snapshots used)."""
+    rows, warns, notes = {}, [], []
+    for p in tickers:
+        r = load_company(p)
+        info = (r.meta or {}).get("info", {})
+        price = info.get("currentPrice") or info.get("regularMarketPrice")
+        sh = (info.get("sharesOutstanding") or 0) / r.meta.get("divisor", 1e7) if r.data is not None else 0
+        if r.data is None or not price or not sh:
+            warns.append(f"{p}: price or share count not available, so it is left out of the peer multiples.")
+            continue
+        rows[p] = {k: v.multiples(price, sh, r.data.dropna(how="all"))[k] for k in v.MULTIPLE_KEYS}
+        if r.is_fallback:
+            notes.append(f"{p}: saved snapshot from {r.as_of}")
+    return (pd.DataFrame(rows).T if rows else None), warns, notes

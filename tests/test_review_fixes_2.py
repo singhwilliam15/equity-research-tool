@@ -127,3 +127,60 @@ def test_bear_and_bull_keep_base_discount_and_terminal_growth():
         assert s[case].discount == 0.11 and s[case].terminal_growth == 0.035
     assert s["Bear"].ebit_margin == pytest.approx(s["Base"].ebit_margin - 0.02)
     assert s["Bull"].ebit_margin == pytest.approx(s["Base"].ebit_margin + 0.02)
+
+
+# ------------------------------------------------------------ step 4: default peers and offline peer snapshots
+import json
+from pathlib import Path
+
+from er import data as _data, fetch, peers
+from er.reconcile import SHOWCASE
+
+
+def _offline(monkeypatch):
+    def boom(ticker):
+        raise RuntimeError("network off")
+    monkeypatch.setattr(_data, "fetch_live", boom)
+
+
+def test_every_showcase_company_has_peers_with_a_reason_and_a_snapshot():
+    for t in SHOWCASE:
+        entry = peers.load(t)
+        assert entry["peers"], t
+        for p in entry["peers"]:
+            assert p["reason"].strip(), p
+            assert fetch.snapshot_path(p["ticker"]).exists(), p["ticker"]            # peer snapshots are shipped
+    assert peers.load("DMART.NS")["peers"] == [] and peers.default_text("DMART.NS") == ""     # other tickers: empty box
+    assert peers.default_text("TCS.NS") == "HCLTECH.NS, WIPRO.NS, TECHM.NS"
+    assert peers.default_text("TCS.NS", include_self=True).startswith("TCS.NS, ")
+
+
+def test_peer_snapshots_carry_price_and_share_count(monkeypatch):
+    _offline(monkeypatch)
+    r = fetch.fetch_company("WIPRO.NS")
+    assert r.is_fallback and r.data is not None
+    assert r.meta["info"]["currentPrice"] > 0 and r.meta["info"]["sharesOutstanding"] > 0 and r.meta["divisor"] == 1e7
+
+
+def test_football_field_has_a_peer_row_with_the_network_off(monkeypatch):
+    _offline(monkeypatch)
+    for t in SHOWCASE:
+        res = fetch.fetch_company(t)
+        assert res.data is not None, t                                              # the company itself still loads
+        table, warns, notes = peers.peer_multiples([p["ticker"] for p in peers.load(t)["peers"]], fetch.fetch_company)
+        assert table is not None and len(table) >= 1, (t, warns)
+        assert all("saved snapshot" in n for n in notes)
+        last = res.data.dropna(how="all").iloc[-1]
+        shares = 10.0
+        rows = v.football_rows({}, None, last, shares, None, table)
+        assert any("peers" in r["method"] for r in rows), t
+
+
+def test_peer_multiple_by_hand():
+    class R:                                                          # one peer: price 100, 10 shares, EPS 5 -> P/E 20
+        data = pd.DataFrame({"net_income": [50.0], "equity": [400.0], "revenue": [1000.0], "ebitda": [200.0], "ebit": [150.0],
+                             "debt": [100.0], "cash": [50.0]}, index=[2026])
+        meta = {"info": {"currentPrice": 100.0, "sharesOutstanding": 100.0}, "divisor": 10.0}
+        is_fallback, as_of = False, "2026-12-03"
+    table, warns, notes = peers.peer_multiples(["X.NS"], lambda t: R())
+    assert table.loc["X.NS", "pe"] == pytest.approx(20.0) and not warns and not notes

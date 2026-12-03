@@ -1,0 +1,44 @@
+{
+  "_note": "Curated by Claude as a starting point, not a verified peer set. Every ticker was checked with yfinance for statements (2026-12-03). The owner should review. Dropped: INFY.NS (Yahoo gives its statements in USD against an INR price, so multiples would be wrong) and INDIGOPNT.NS (Yahoo returns no statements).",
+  "checked_on": "2026-12-03",
+  "companies": {
+    "TCS.NS": {"note": "", "peers": [
+      {"ticker": "HCLTECH.NS", "reason": "Large Indian IT services company with a similar client base and margin profile"},
+      {"ticker": "WIPRO.NS", "reason": "Large Indian IT services company, a slower grower than TCS"},
+      {"ticker": "TECHM.NS", "reason": "Indian IT services with a telecom-heavy mix"}]},
+    "TITAN.NS": {"note": "Few listed jewellery peers; Titan also has watches and eyecare that these two do not.", "peers": [
+      {"ticker": "KALYANKJIL.NS", "reason": "Listed jewellery retailer with a gold-heavy balance sheet"},
+      {"ticker": "SENCO.NS", "reason": "Listed jewellery retailer, smaller and more regional"}]},
+    "LT.NS": {"note": "No listed peer matches L&T's mix of engineering, infrastructure, IT and finance; these cover its construction and projects business only.", "peers": [
+      {"ticker": "KEC.NS", "reason": "Engineering and construction, power transmission and civil"},
+      {"ticker": "KPIL.NS", "reason": "Engineering and construction, power transmission and infrastructure"},
+      {"ticker": "BHEL.NS", "reason": "Capital goods and power equipment, public sector"}]},
+    "TATASTEEL.NS": {"note": "", "peers": [
+      {"ticker": "JSWSTEEL.NS", "reason": "Largest private Indian steelmaker"},
+      {"ticker": "SAIL.NS", "reason": "Public-sector integrated steelmaker"},
+      {"ticker": "JINDALSTEL.NS", "reason": "Indian steel producer with long products"}]},
+    "SUNPHARMA.NS": {"note": "", "peers": [
+      {"ticker": "DRREDDY.NS", "reason": "Large Indian generics company with a large US business"},
+      {"ticker": "CIPLA.NS", "reason": "Large Indian pharma company with strong India and US sales"},
+      {"ticker": "LUPIN.NS", "reason": "Large Indian pharma company with a large US generics business"}]},
+    "RELIANCE.NS": {"note": "Partial peers only: Reliance also owns retail, telecom and digital businesses that these oil and gas companies do not have.", "peers": [
+      {"ticker": "ONGC.NS", "reason": "Oil and gas producer, comparable to Reliance's energy exploration side"},
+      {"ticker": "IOC.NS", "reason": "Refiner and marketer, comparable to Reliance's refining side"},
+      {"ticker": "BPCL.NS", "reason": "Refiner and marketer, comparable to Reliance's refining side"}]},
+    "BRITANNIA.NS": {"note": "", "peers": [
+      {"ticker": "NESTLEIND.NS", "reason": "Packaged food, a similar premium consumer staples profile"},
+      {"ticker": "TATACONSUM.NS", "reason": "Packaged food and beverages"}]},
+    "ASIANPAINT.NS": {"note": "", "peers": [
+      {"ticker": "BERGEPAINT.NS", "reason": "Decorative paints, the closest listed peer"},
+      {"ticker": "KANSAINER.NS", "reason": "Decorative and industrial paints"}]},
+    "NTPC.NS": {"note": "", "peers": [
+      {"ticker": "POWERGRID.NS", "reason": "Regulated power transmission, public sector"},
+      {"ticker": "TATAPOWER.NS", "reason": "Integrated power generation and distribution"},
+      {"ticker": "NHPC.NS", "reason": "Hydropower generation, public sector"}]},
+    "HDFCBANK.NS": {"note": "", "peers": [
+      {"ticker": "ICICIBANK.NS", "reason": "Large private-sector bank"},
+      {"ticker": "KOTAKBANK.NS", "reason": "Large private-sector bank"},
+      {"ticker": "AXISBANK.NS", "reason": "Large private-sector bank"},
+      {"ticker": "SBIN.NS", "reason": "Largest public-sector bank"}]}
+  }
+}

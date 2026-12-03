@@ -51,6 +51,9 @@ def save_snapshot(ticker: str, df: pd.DataFrame, source: str, as_of: str, unit: 
     out["sector"] = info.get("sector") or ""
     out["industry"] = info.get("industry") or ""
     out["currency"] = info.get("currency") or ""
+    # price and share count (raw units) as of the snapshot date, so peer multiples work offline
+    out["price"] = info.get("currentPrice") or info.get("regularMarketPrice") or float("nan")
+    out["shares_raw"] = info.get("sharesOutstanding") or float("nan")
     SNAP_DIR.mkdir(parents=True, exist_ok=True)
     p = snapshot_path(ticker)
     out.to_csv(p)
@@ -69,6 +72,10 @@ def load_snapshot(ticker: str) -> Fetched | None:
                      "industry": first.get("industry") if pd.notna(first.get("industry")) else None,
                      "currency": first.get("currency") if pd.notna(first.get("currency")) else None},
             "unit": first.get("unit", ""), "note": ""}
+    if pd.notna(first.get("price")) and pd.notna(first.get("shares_raw")):
+        meta["info"]["currentPrice"] = float(first["price"])               # dated by the snapshot's as_of
+        meta["info"]["sharesOutstanding"] = float(first["shares_raw"])
+        meta["divisor"] = unit_for(meta["info"]["currency"])[0]
     return Fetched(df, str(first["as_of"]), str(first["source"]), True, meta)
 
 
