@@ -17,6 +17,18 @@ def discount_rate(risk_free: float, beta: float, erp: float) -> float:
     return risk_free + beta * erp
 
 
+def wacc_caption(unit: str, equity_value: float, debt_now: float, interest: float, source: str, year_prev,
+                 year_last, tax_now: float, extra: str = "") -> str:
+    """The sentence under the WACC inputs. The source is written in full, never cut to a fixed length."""
+    def n(x):
+        return "n/a" if pd.isna(x) else f"{x:,.0f}"
+    years = (f"fiscal years {year_prev} and {year_last}" if year_prev is not None else f"fiscal year {year_last}")
+    return (f"WACC: market value of equity = price x shares = {n(equity_value)} {unit}; debt = latest book debt "
+            f"{n(debt_now)} {unit} (book value stands in for market value, which is not free). Cost of debt = interest "
+            f"{n(abs(interest) if pd.notna(interest) else interest)} / average debt over the latest two years "
+            f"({source}, {years}). Tax = latest effective rate {tax_now:.1%}.{extra}")
+
+
 def cost_of_debt(interest: float, debt_now: float, debt_prev: float | None = None) -> float:
     """Pre-tax cost of debt = interest expense / average debt (closing debt if there is no earlier year).
 
@@ -84,16 +96,42 @@ def _item(row, key) -> float:
     return float(x) if pd.notna(x) else float("nan")
 
 
-def equity_bridge(ev: float, last) -> dict:
+MARKET_MINORITY_FLAG = "minority_is_market"
+
+
+def _is_market_minority(row) -> bool:
+    try:
+        return bool(row[MARKET_MINORITY_FLAG])
+    except (KeyError, IndexError):
+        return False
+
+
+def with_market_minority(last, market_value: float):
+    """A copy of the latest-year row whose minority interest is the market value of the minority stakes.
+
+    Everything that reads the row (bridge, multiples, grids, football field) then uses it consistently, and the
+    bridge labels the line "market value"."""
+    row = last.copy().astype(object)
+    row["minority_interest"] = float(market_value)
+    row[MARKET_MINORITY_FLAG] = True
+    return row
+
+
+def equity_bridge(ev: float, last, minority_market: float | None = None) -> dict:
     """Equity value = EV - debt + cash + short-term investments + equity investments - minority interest.
 
     Missing items count as 0 and are listed in result["missing"]. Yahoo's total debt already includes lease
-    liabilities, so leases are not deducted a second time.
+    liabilities, so leases are not deducted a second time. If `minority_market` (market value of the minority
+    stakes, same unit) is given it replaces the book minority interest, and the row's label says "market value".
     """
     rows, total, missing = [], float(ev), []
     for key, label, sign in BRIDGE_ITEMS:
         x = _item(last, key)
-        if pd.isna(x):
+        if key == "minority_interest" and minority_market is not None and pd.notna(minority_market):
+            x, label = float(minority_market), "Minority interest (market value)"
+        elif key == "minority_interest" and _is_market_minority(last):
+            label = "Minority interest (market value)"
+        elif pd.isna(x):
             missing.append(key)
             x = 0.0
         rows.append({"key": key, "item": label, "amount": sign * x})

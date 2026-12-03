@@ -215,6 +215,35 @@ def read_indicator(ind: Indicator, snap: pd.DataFrame, fetcher=None) -> Reading:
         return r
 
 
+MANUAL_GSEC10_KEY = "in_gsec10_manual"
+
+
+def risk_free_reading(fred: Reading, snap: pd.DataFrame) -> Reading:
+    """The India 10-year yield to use for the discount rate: the newer of the FRED reading (live or saved) and
+    the latest hand-entered `in_gsec10_manual` row in macro.csv (an official dated source, with its URL).
+
+    On a tie FRED is used. The returned Reading's `note` says which was used and why, with both dates."""
+    rows = snap[snap["key"] == MANUAL_GSEC10_KEY].sort_values("date") if len(snap) else snap
+    fred_ok = fred is not None and fred.status != "missing" and pd.notna(fred.latest) and fred.latest_date is not None
+    if rows.empty:
+        return fred
+    last = rows.iloc[-1]
+    m_date = pd.Timestamp(last["date"])
+    if fred_ok and pd.Timestamp(fred.latest_date) >= m_date:
+        out = replace(fred)
+        out.note = (" ".join(x for x in [fred.note, f"Used the {fred.status} FRED reading of {pd.Timestamp(fred.latest_date):%d %b %Y}; "
+                    f"the hand-entered reading of {m_date:%d %b %Y} is not newer."] if x))
+        return out
+    s = pd.Series([float(last["value"])], index=[m_date])
+    out = Reading(fred.indicator if fred is not None else None, series=s, latest=float(last["value"]), latest_date=m_date,
+                  source=str(last["source"]), as_of=str(last["as_of"]),
+                  source_url=str(last["source_url"]) if pd.notna(last["source_url"]) else "", status="manual entry")
+    out.note = (f"Used the hand-entered reading of {m_date:%d %b %Y}"
+                + (f", newer than the FRED reading of {pd.Timestamp(fred.latest_date):%d %b %Y}." if fred_ok else
+                   ", because no FRED reading was available."))
+    return out
+
+
 def load_board(indicators: list[Indicator] | None = None, fetcher=None, snap: pd.DataFrame | None = None) -> dict:
     """All readings, fetched in parallel. Returns {key: Reading}."""
     indicators = indicators or ALL

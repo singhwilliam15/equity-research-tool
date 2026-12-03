@@ -184,3 +184,91 @@ def test_peer_multiple_by_hand():
         is_fallback, as_of = False, "2026-12-03"
     table, warns, notes = peers.peer_multiples(["X.NS"], lambda t: R())
     assert table.loc["X.NS", "pe"] == pytest.approx(20.0) and not warns and not notes
+
+
+# ------------------------------------------------------------ step 5: small fixes
+from er import macro
+
+
+def test_wacc_caption_is_not_cut_off():
+    src = "Yahoo Finance via yfinance, as of 2026-12-03. Units: Rs crore. Fiscal years 2023 to 2026. (SAVED SNAPSHOT, not live.)"
+    cap = v.wacc_caption("Rs crore", 1_000_000.0, 5000.0, -300.0, src, 2025, 2026, 0.25)
+    assert src in cap                                                 # the whole source, not its first 80 characters
+    assert "fiscal years 2025 and 2026" in cap and "Fiscal ye)" not in cap
+    assert not cap.rstrip(". ").endswith(("Fiscal ye)", "Fiscal ye"))
+    assert "fiscal year 2026" in v.wacc_caption("Rs crore", 1.0, 1.0, 1.0, "S", None, 2026, 0.25)
+    assert "300" in cap and "1,000,000" in cap
+
+
+def _fred(date_str, status="snapshot (live fetch failed)"):
+    ind = macro.Indicator("in_gsec10", "10-year G-sec yield", "india", "Money", "%", "monthly", "fred", "X")
+    return macro.Reading(ind, latest=7.38, latest_date=pd.Timestamp(date_str), source="FRED (St. Louis Fed), series X",
+                         as_of="2026-12-01", status=status)
+
+
+def _snap(date_str, value=6.50):
+    return pd.DataFrame([{"key": "in_gsec10_manual", "date": pd.Timestamp(date_str), "value": value,
+                          "source": "RBI weekly statistical supplement", "as_of": "2026-12-03",
+                          "source_url": "https://example.org/rbi", "note": ""}])
+
+
+def test_manual_gsec_reading_wins_when_newer():
+    r = macro.risk_free_reading(_fred("2026-10-01"), _snap("2026-11-28"))
+    assert r.latest == pytest.approx(6.50) and r.latest_date == pd.Timestamp("2026-11-28")
+    assert r.status == "manual entry" and "28 Nov 2026" in r.note and "01 Oct 2026" in r.note and r.source_url
+
+
+def test_fred_reading_wins_when_newer_or_equal_or_no_manual_row():
+    r = macro.risk_free_reading(_fred("2026-12-01"), _snap("2026-11-28"))
+    assert r.latest == pytest.approx(7.38) and "28 Nov 2026" in r.note
+    assert macro.risk_free_reading(_fred("2026-11-28"), _snap("2026-11-28")).latest == pytest.approx(7.38)       # tie: FRED
+    none = macro.risk_free_reading(_fred("2026-10-01"), pd.DataFrame(columns=macro.SNAP_COLUMNS))
+    assert none.latest == pytest.approx(7.38)
+
+
+def test_manual_gsec_is_used_when_fred_is_missing():
+    ind = macro.Indicator("in_gsec10", "x", "india", "Money", "%", "monthly", "fred", "X")
+    r = macro.risk_free_reading(macro.Reading(ind), _snap("2026-11-28"))
+    assert r.latest == pytest.approx(6.50) and "no FRED reading" in r.note
+
+
+def test_fred_fetch_retries_once_with_a_longer_timeout(monkeypatch):
+    import requests
+    calls = []
+
+    class Resp:
+        text = "DATE,X\n2026-10-01,7.38\n"
+        def raise_for_status(self): pass
+
+    def fake_get(url, headers=None, timeout=None):
+        calls.append(timeout)
+        if len(calls) == 1:
+            raise requests.Timeout("slow")
+        return Resp()
+    monkeypatch.setattr(requests, "get", fake_get)
+    res = fetch.fetch_macro_series("fred", "X")
+    assert calls == [15, 30] and float(res.data.iloc[-1]) == 7.38
+
+
+def test_minority_interest_at_market_value_replaces_book():
+    last = pd.Series({"debt": 0.0, "cash": 0.0, "minority_interest": 100.0})
+    book = v.equity_bridge(1000.0, last)
+    assert book["equity_value"] == pytest.approx(900.0) and "market value" not in str(book["items"])
+    mkt = v.equity_bridge(1000.0, last, minority_market=300.0)
+    assert mkt["equity_value"] == pytest.approx(700.0)                               # deducts 300, not 100
+    assert [r for r in mkt["items"] if r["key"] == "minority_interest"][0]["amount"] == -300.0
+    assert "market value" in [r for r in mkt["items"] if r["key"] == "minority_interest"][0]["item"]
+    row = v.with_market_minority(last, 300.0)                                        # the way the app does it
+    again = v.equity_bridge(1000.0, row)
+    assert again["equity_value"] == pytest.approx(700.0) and "market value" in str(again["items"])
+    assert last["minority_interest"] == 100.0                                        # the original row is untouched
+
+
+def test_minority_market_value_is_read_from_the_assumptions_file_and_ships_empty(tmp_path):
+    import json
+    p = tmp_path / "a.json"
+    p.write_text(json.dumps({"companies": {"R.NS": {"minority_interest_market": {"value": 300, "as_of": "2026-09-30", "source": "doc"}},
+                                           "S.NS": {"minority_interest_market": {"value": None, "as_of": "", "source": ""}}}}))
+    assert assumptions.for_company("R.NS", p)["minority_interest_market"]["value"] == 300.0
+    assert assumptions.for_company("S.NS", p)["minority_interest_market"] is None
+    assert assumptions.for_company("RELIANCE.NS")["minority_interest_market"] is None      # nothing is filled from memory

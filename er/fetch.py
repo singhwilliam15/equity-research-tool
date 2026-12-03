@@ -199,6 +199,9 @@ def parse_fred(text: str) -> pd.Series:
     return s.dropna().sort_index()
 
 
+FRED_RETRY_TIMEOUT = 30
+
+
 def fetch_macro_series(provider: str, code: str, country: str | None = None, timeout: int = 15) -> Fetched:
     """One macro time series. Raises RuntimeError with a plain message on any failure.
 
@@ -213,8 +216,13 @@ def fetch_macro_series(provider: str, code: str, country: str | None = None, tim
             s, src = parse_worldbank(r.json()), f"World Bank Open Data, {code} ({country})"
         elif provider == "fred":
             url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={code}&cosd=2016-01-01"
-            r = requests.get(url, headers=HEADERS, timeout=timeout)
-            r.raise_for_status()
+            try:
+                r = requests.get(url, headers=HEADERS, timeout=timeout)
+                r.raise_for_status()
+            except Exception:
+                # FRED is slow or refuses from some hosts (seen on Streamlit Cloud): one retry with a longer wait
+                r = requests.get(url, headers=HEADERS, timeout=FRED_RETRY_TIMEOUT)
+                r.raise_for_status()
             s, src = parse_fred(r.text), f"FRED (St. Louis Fed), series {code}"
         elif provider == "yahoo":
             import yfinance as yf

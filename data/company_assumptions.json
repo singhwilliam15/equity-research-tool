@@ -27,6 +27,13 @@
     },
     "NTPC.NS": {
       "segment_notes": "Most of NTPC's power assets are regulated: tariffs are set by the Central Electricity Regulatory Commission (CERC) to give a return on regulated equity. For such a business, price to book against ROE, or regulated equity x the allowed return, is a common cross-check on the DCF."
+    },
+    "RELIANCE.NS": {
+      "minority_interest_market": {
+        "value": null,
+        "as_of": "",
+        "source": ""
+      }
     }
   }
 }

@@ -348,7 +348,7 @@ with T['Quality and management'], guard('Quality and management'):
 # ---------------- valuation ----------------
 with T['Valuation'], guard('Valuation'):
     valuation_ui.render(df, m, info, ticker or "upload", unit, source, SRC, default_price, default_shares,
-                        price_res, company, board["in_gsec10"], df_raw=df_raw, gold_text=gold_note())
+                        price_res, company, macro.risk_free_reading(board["in_gsec10"], macro.load_snapshot_file()), df_raw=df_raw, gold_text=gold_note())
 
 # ---------------- macro link and reconciliation ----------------
 with T['Macro link and reconciliation'], guard('Macro link and reconciliation'):

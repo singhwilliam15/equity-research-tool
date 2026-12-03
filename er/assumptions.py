@@ -47,7 +47,8 @@ def for_company(ticker: str, path: Path | None = None, table=None, mixes: dict |
         "erp": value, "erp_basis": basis, "erp_source": src,
         "beta_override": float(entry["beta"]) if entry.get("beta") is not None else None,
         "rationale": rationale, "source": entry.get("source", ""), "mix": mix,
-        "gold_metal_loans": gold_metal_loans(entry), "segment_notes": entry.get("segment_notes", "") or "",
+        "gold_metal_loans": gold_metal_loans(entry), "minority_interest_market": minority_interest_market(entry),
+        "segment_notes": entry.get("segment_notes", "") or "",
     }
 
 
@@ -70,6 +71,15 @@ def gold_metal_loans(entry: dict) -> dict | None:
             by_year.setdefault(y, float(g["value"]))
             items.setdefault(y, {"fy": g.get("fy", ""), "source": g.get("source", ""), "page": g.get("page")})
     return {"by_year": by_year, "items": items} if by_year else None
+
+
+def minority_interest_market(entry: dict) -> dict | None:
+    """{'value', 'as_of', 'source'} when the market value of minority stakes has been entered, else None.
+    Same unit as the statements. Nothing is filled by default."""
+    g = entry.get("minority_interest_market") or {}
+    if g.get("value") is None:
+        return None
+    return {"value": float(g["value"]), "as_of": g.get("as_of", ""), "source": g.get("source", "")}
 
 
 def risk_free_policy(path: Path | None = None) -> dict:

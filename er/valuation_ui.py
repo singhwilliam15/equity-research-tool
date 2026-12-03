@@ -59,7 +59,8 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
         macro["india_10y_gsec_yield"] = {
             "value": rf_reading.latest / 100,
             "as_of": rf_reading.latest_date.strftime("%Y-%m-%d"),
-            "source": rf_reading.source + f" ({rf_reading.status})"}
+            "source": rf_reading.source + f" ({rf_reading.status})",
+            "reading_note": rf_reading.note}
     st.markdown(f"Price in Rs, shares in crore, statements in {unit}. Price and shares are prefilled from "
                 f"{source} where available. Every assumption below is editable and is a starting point, "
                 "not a forecast.")
@@ -91,6 +92,11 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
     if df_raw is None:
         df_raw = df                                     # `df` is already adjusted by the app; raw is for the cost of debt only
     last = df.iloc[-1]
+    mm = ca0["minority_interest_market"]
+    if mm:
+        last = v.with_market_minority(last, mm["value"])
+        st.caption(f"Minority interest is taken at market value, {mm['value']:,.0f} {unit} (as of {mm['as_of']}, {mm['source']}), "
+                   "not the book figure, in the multiples, the equity bridge and every value per share below.")
     net_debt = (last["debt"] if pd.notna(last["debt"]) else 0.0) - (last["cash"] if pd.notna(last["cash"]) else 0.0)
     base_rev = last["revenue"]
     if pd.isna(base_rev) or base_rev <= 0:
@@ -125,6 +131,7 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
                    f"{_num(assumptions.adjusted_beta(beta_info), 2)}") if beta_info else
                   "Beta could not be calculated, so 1.0 is a placeholder: set one for this company")
     rf_text = (f"India 10-year yield {rf_gross:.2%} as of {rfm.get('as_of', 'n/a')} ({rfm.get('source', 'n/a')})"
+               + (f". {rfm['reading_note']}" if rfm.get("reading_note") else "")
                + (f", less India's sovereign default spread {spread:.2%} (so it is not counted twice with the country "
                   f"risk premium in the ERP) = {rf_used:.2%}" if spread else ""))
     st.caption(f"Risk-free: {rf_text}. The same figure for every company. {beta_basis}. Yahoo's own beta field is "
@@ -158,12 +165,10 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
         if pd.notna(kd_raw) and abs(kd_default - kd_raw) > 1e-12:
             clamp_txt = (f" The raw cost of debt was {kd_raw:.2%}; it is held between the risk-free rate and the risk-free "
                          f"rate + 6 points ({kd_lo:.2%} to {kd_hi:.2%}), so the default is {kd_default:.2%}.")
-        st.caption(f"WACC: market value of equity = price x shares = {_num(price * shares, 0)} {unit}; debt = latest book "
-                   f"debt {_num(debt_now, 0)} {unit} (book value stands in for market value, which is not free). "
-                   f"Cost of debt = interest {_num(abs(last['interest']) if pd.notna(last['interest']) else float('nan'), 0)} / "
-                   f"average debt over the latest two years ({SRC.strip()[:80]}). Tax = latest effective rate {tax_now:.1%}."
-                   + clamp_txt + (" " + wacc_out["note"] if wacc_out["note"] else "")
-                   + " The Bear, Base and Bull cases all start from this WACC; lenders are not valued this way.")
+        extra = (clamp_txt + (" " + wacc_out["note"] if wacc_out["note"] else "")
+                 + " The Bear, Base and Bull cases all start from this WACC; lenders are not valued this way.")
+        st.caption(v.wacc_caption(unit, price * shares, debt_now,
+                                  last["interest"], source, df.index[-2] if len(df) > 1 else None, df.index[-1], tax_now, extra))
     if ca["mix"] is not None:
         with st.expander("How this company's equity risk premium is built"):
             parts = pd.DataFrame(ca["mix"]["parts"]).rename(columns={"label": "Region", "share": "Revenue share",
