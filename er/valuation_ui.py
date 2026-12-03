@@ -295,6 +295,8 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
                      .format("{:+.0%}", subset=pd.IndexSlice["vs price", :])
                      .format("{:.0%}", subset=pd.IndexSlice["Terminal value share of EV", :])
                      .format("{:.1%}", subset=pd.IndexSlice["Terminal reinvestment rate", :], na_rep="n/a"), width="stretch")
+        if "Base" in results and v.needs_sanity_box(results["Base"]["per_share"], price):
+            sanity_box(results["Base"]["per_share"], price, base_rev, scs["Base"], net_debt, shares, last, mu, hist, years)
         high_tv = [c for c, r in results.items() if r["terminal_share"] > 0.75]
         if high_tv:
             st.warning("More than 75% of the value sits in the terminal value for: " + ", ".join(high_tv) +
@@ -355,6 +357,33 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
                    "Analysis for study only, not a recommendation.")
     else:
         st.info("Not enough data to draw the football field.")
+
+
+def sanity_box(value, price, base_rev, sc, net_debt, shares, last, mu, hist, years) -> None:
+    """Shown when the base case is far from the price: what the price implies, in four plain checks."""
+    gap = value / price - 1
+    with st.container(border=True):
+        st.markdown(f"**The base case is {abs(gap):.0%} {'above' if gap > 0 else 'below'} the price: what does the price imply?**")
+        pe_own = hist["pe"].median() if "pe" in hist.columns and hist["pe"].notna().any() else float("nan")
+        st.write(f"- **P/E the price implies:** {_num(mu['pe'], 1)}x on the latest earnings; the company's own median "
+                 f"P/E over its history is {_num(pe_own, 1)}x.")
+        g_imp = v.implied_growth(price, base_rev, sc, net_debt, shares, bridge=last)
+        if pd.notna(g_imp):
+            st.write(f"- **Growth the price needs:** about {_pct(g_imp)} a year for {years} years (before the fade), "
+                     f"against {_pct(sc.growth)} in the base case, with the other base-case drivers unchanged.")
+        else:
+            st.write("- **Growth the price needs:** no revenue growth between -20% and 60% reaches the price: "
+                     + v.growth_cannot_help_note(sc) + ".")
+        r_imp = v.implied_discount_rate(price, base_rev, sc, net_debt, shares, bridge=last)
+        if pd.notna(r_imp):
+            st.write(f"- **Discount rate the price implies:** about {_pct(r_imp)}, against {_pct(sc.discount)} in the base case, "
+                     "with every other driver unchanged.")
+        else:
+            st.write("- **Discount rate the price implies:** no rate between 4% and 30% reaches the price with the other "
+                     "base-case drivers unchanged.")
+        st.write("Possible meaning: the market expects higher growth, higher margins or a longer period of high returns "
+                 "than this base case, or uses a lower discount rate. Check which assumption is furthest from what the "
+                 "market implies. This is not a sign that the stock is mispriced.")
 
 
 def grid_for_guided(scs, base_rev, net_debt, shares, guide_src, last=None):

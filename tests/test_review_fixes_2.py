@@ -53,3 +53,40 @@ def test_titan_snapshot_working_capital_with_gold_netted():
     nwc = metrics.build(adj).loc[2026, "nwc"]
     assert nwc == pytest.approx(24725.0)
     assert nwc / row["revenue"] == pytest.approx(24725 / 87305, abs=1e-4)                  # 0.2832
+
+
+# ------------------------------------------------------------ step 2: sanity box and implied discount rate
+def flat(**kw):
+    """FCFF 150 a year, no growth, no capex, no working capital: EV = 150 / r whatever the horizon."""
+    base = dict(name="Flat", growth=0.0, ebit_margin=0.20, tax=0.25, dep_pct=0.0, capex_pct=0.0, nwc_pct=0.0,
+                discount=0.10, terminal_growth=0.0, years=10)
+    base.update(kw)
+    return v.Scenario(**base)
+
+
+def test_flat_scenario_is_worth_140():
+    assert v.scenario_value(1000, flat(), 100, 10)["per_share"] == pytest.approx(140.0)      # (1500 - 100) / 10
+
+
+def test_implied_discount_rate_recovers_the_discount_rate_and_solves_a_higher_price():
+    assert v.implied_discount_rate(140, 1000, flat(), 100, 10) == pytest.approx(0.10, abs=1e-6)
+    assert v.implied_discount_rate(290, 1000, flat(), 100, 10) == pytest.approx(0.05, abs=1e-6)   # (2900+100) = 150 / r
+
+
+def test_implied_discount_rate_is_nan_when_out_of_range():
+    assert np.isnan(v.implied_discount_rate(5000, 1000, flat(), 100, 10))        # needs r below the 4% floor
+    assert np.isnan(v.implied_discount_rate(1, 1000, flat(), 100, 10))           # needs r above the 30% ceiling
+
+
+def test_sanity_box_appears_only_beyond_a_50_percent_gap():
+    assert v.needs_sanity_box(584, 4566) is True                    # -87%
+    assert v.needs_sanity_box(6900, 4566) is True                   # +51%
+    assert v.needs_sanity_box(6800, 4566) is False                  # +49%
+    assert v.needs_sanity_box(2300, 4566) is False                  # -49.6%
+    assert v.needs_sanity_box(float("nan"), 100) is False and v.needs_sanity_box(100, 0) is False
+
+
+def test_growth_cannot_help_note_uses_paise():
+    note = v.growth_cannot_help_note(flat(nwc_pct=0.28, ebit_margin=0.20))        # profit 0.20 x 0.75 = 15 paise
+    assert "28 paise of working capital" in note and "15 paise of after-tax profit" in note and "lowers value" in note
+    assert "lowers value" not in v.growth_cannot_help_note(flat(nwc_pct=0.05))

@@ -312,6 +312,77 @@ def implied_growth(target_price: float, base_revenue: float, sc: Scenario, net_d
     return (lo + hi) / 2
 
 
+def implied_discount_rate(target_price, base_revenue, sc, net_debt, shares, lo=0.04, hi=0.30, bridge=None) -> float:
+    """The discount rate at which the DCF equals the price, all other drivers fixed (bisection, like implied_growth).
+
+    Must stay above terminal growth. NaN if no rate in [max(lo, g + 0.001), hi] reaches the price."""
+    lo = max(lo, sc.terminal_growth + 0.001)
+
+    def f(r):
+        return scenario_value(base_revenue, replace(sc, discount=r), net_debt, shares, bridge)["per_share"] - target_price
+    try:
+        flo, fhi = f(lo), f(hi)
+    except ValueError:
+        return float("nan")
+    if lo >= hi or flo * fhi > 0:
+        return float("nan")
+    for _ in range(80):
+        mid = (lo + hi) / 2
+        fm = f(mid)
+        if flo * fm <= 0:
+            hi = mid
+        else:
+            lo, flo = mid, fm
+    return (lo + hi) / 2
+
+
+SANITY_GAP = 0.50
+
+
+def needs_sanity_box(value: float, price: float, gap: float = SANITY_GAP) -> bool:
+    """True when the base-case value is more than `gap` (50%) above or below the price."""
+    if pd.isna(value) or pd.isna(price) or price <= 0:
+        return False
+    return abs(value / price - 1) > gap
+
+
+def growth_cannot_help_note(sc: Scenario) -> str:
+    """Why no growth rate may reach the price: the working capital a rupee of extra revenue ties up against the
+    after-tax profit it earns (using the working-capital ratio already net of gold metal loans)."""
+    profit = sc.ebit_margin * (1 - sc.tax)
+    note = (f"each extra rupee of revenue needs {sc.nwc_pct * 100:.0f} paise of working capital against "
+            f"{profit * 100:.0f} paise of after-tax profit")
+    if sc.nwc_pct > profit:
+        return note + ", so faster growth lowers value"
+    return note + ", so growth alone does not close the gap at this margin, capex and discount rate"
+
+
+def lever_table(base_revenue, sc, net_debt, shares, bridge=None, growth_shift=0.03, margin_shift=0.02,
+                discount_shift=0.01, tg_shift=0.005) -> pd.DataFrame:
+    """Value per share when ONE driver moves down and up, others at base.
+
+    Rows: revenue growth, EBIT margin, discount rate, terminal growth. Columns: low value, high value,
+    swing (high - low) and the base value, sorted by swing, largest first. A move that is not valid
+    (discount rate at or below terminal growth) leaves NaN in that row."""
+    def val(**chg):
+        try:
+            return scenario_value(base_revenue, replace(sc, **chg), net_debt, shares, bridge)["per_share"]
+        except ValueError:
+            return float("nan")
+    base = val()
+    moves = {
+        "Revenue growth": (val(growth=sc.growth - growth_shift), val(growth=sc.growth + growth_shift)),
+        "EBIT margin": (val(ebit_margin=max(sc.ebit_margin - margin_shift, 0.0)), val(ebit_margin=sc.ebit_margin + margin_shift)),
+        "Discount rate": (val(discount=sc.discount + discount_shift), val(discount=sc.discount - discount_shift)),
+        "Terminal growth": (val(terminal_growth=max(sc.terminal_growth - tg_shift, 0.0)), val(terminal_growth=sc.terminal_growth + tg_shift)),
+    }
+    rows = []
+    for name, (a, b) in moves.items():
+        lo, hi = (min(a, b), max(a, b)) if pd.notna(a) and pd.notna(b) else (a, b)
+        rows.append({"driver": name, "low": lo, "high": hi, "swing": hi - lo, "base": base})
+    return pd.DataFrame(rows).set_index("driver").sort_values("swing", ascending=False, na_position="last")
+
+
 def football_rows(scenario_values: dict, guided_grid: pd.DataFrame | None, last, shares: float,
                   hist_multiples: pd.DataFrame | None, peer_multiples: pd.DataFrame | None,
                   low_52w: float = float("nan"), high_52w: float = float("nan")) -> list[dict]:
