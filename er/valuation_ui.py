@@ -30,10 +30,47 @@ def _num(x, d=1):
     return "n/a" if pd.isna(x) else f"{x:,.{d}f}"
 
 
+def next_value(current: float, old_default: float, new_default: float) -> tuple[float, bool]:
+    """What a scenario box should hold now. If the user never edited it (it still equals the default it was drawn
+    with) it follows the new default; otherwise their value is kept. Returns (value, user_edited)."""
+    if abs(float(current) - float(old_default)) < 1e-9:
+        return float(new_default), False
+    return float(current), True
+
+
+SCENARIO_SUFFIXES = ("_g", "_m", "_t", "_d", "_c", "_w", "_r", "_tg")
+
+
 def _pin(label, value, key, step=0.5, lo=-50.0, hi=100.0, help=None):
-    """Percent input stored as a fraction."""
-    return st.number_input(label, min_value=float(lo), max_value=float(hi), value=round(float(value) * 100, 2),
-                           step=float(step), key=key, help=help) / 100
+    """Percent input stored as a fraction. It follows its default until the user edits it, then keeps their value
+    (streamlit would otherwise keep the first value drawn and ignore a changed default, e.g. after a new beta)."""
+    default = round(float(value) * 100, 2)
+    dkey = key + "_default"
+    note = None
+    if key in st.session_state:
+        old = st.session_state.get(dkey, default)
+        cur, edited = next_value(st.session_state[key], old, default)
+        st.session_state[key] = cur
+        if edited and abs(default - old) > 1e-9:
+            note = f"default is now {default:g}; you entered {cur:g}"
+        kwargs = {}
+    else:
+        kwargs = {"value": default}
+    st.session_state[dkey] = default
+    out = st.number_input(label, min_value=float(lo), max_value=float(hi), step=float(step), key=key, help=help, **kwargs)
+    if note:
+        st.caption(note)
+    return out / 100
+
+
+def reset_scenarios(ticker: str) -> None:
+    """Forget every edited scenario box so all of them return to their defaults."""
+    for case in CASES:
+        for suf in SCENARIO_SUFFIXES:
+            for k in (f"{ticker}_{case}{suf}", f"{ticker}_{case}{suf}_default"):
+                st.session_state.pop(k, None)
+    st.session_state.pop(f"{ticker}_ronic", None)
+    st.session_state.pop(f"{ticker}_ronic_default", None)
 
 
 def football_figure(rows: list[dict], price: float) -> go.Figure:
@@ -256,6 +293,9 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
                "see the lever table below for what each driver does alone. Overwrite them with your view."
                + (f" Short history ({n_rev} years): base growth is pulled toward long-run growth. Load a 10-year history "
                   "(see the README, data/history) to rely on the company's own record." if n_rev < 7 else ""))
+    if st.button("Reset all scenarios to defaults", key=f"{ticker}_reset"):
+        reset_scenarios(ticker)
+        st.rerun()
     years = st.slider("Stage 1 length (years)", 3, 15, 10, key=f"{ticker}_years")
     fade = st.slider("Fade to terminal growth over the last N years", 0, years, min(5, years), key=f"{ticker}_fade",
                      help="Growth stays at the stage-1 rate, then falls in a straight line to terminal growth by the last "
