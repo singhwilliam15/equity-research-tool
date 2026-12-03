@@ -163,8 +163,7 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
                    f"Cost of debt = interest {_num(abs(last['interest']) if pd.notna(last['interest']) else float('nan'), 0)} / "
                    f"average debt over the latest two years ({SRC.strip()[:80]}). Tax = latest effective rate {tax_now:.1%}."
                    + clamp_txt + (" " + wacc_out["note"] if wacc_out["note"] else "")
-                   + " The Bear, Base and Bull cases start from this WACC, minus or plus 1 point for bull or bear; "
-                     "lenders are not valued this way.")
+                   + " The Bear, Base and Bull cases all start from this WACC; lenders are not valued this way.")
     if ca["mix"] is not None:
         with st.expander("How this company's equity risk premium is built"):
             parts = pd.DataFrame(ca["mix"]["parts"]).rename(columns={"label": "Region", "share": "Revenue share",
@@ -236,7 +235,8 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
     st.caption("Starting points come from fixed rules on the company's own history (see the Data tab): base = "
                "historical revenue CAGR (held between 0% and 20%) and latest EBIT margin; bear and bull = base growth "
                "minus or plus a spread of half the base growth (at least 3 points), with a margin 2 points lower or higher. "
-               "Overwrite them with your view."
+               "The discount rate and terminal growth are the same in every case, so a case differs only in the business; "
+               "see the lever table below for what each driver does alone. Overwrite them with your view."
                + (f" Short history ({n_rev} years): base growth is pulled toward long-run growth. Load a 10-year history "
                   "(see the README, data/history) to rely on the company's own record." if n_rev < 7 else ""))
     years = st.slider("Stage 1 length (years)", 3, 15, 10, key=f"{ticker}_years")
@@ -297,6 +297,14 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
                      .format("{:.1%}", subset=pd.IndexSlice["Terminal reinvestment rate", :], na_rep="n/a"), width="stretch")
         if "Base" in results and v.needs_sanity_box(results["Base"]["per_share"], price):
             sanity_box(results["Base"]["per_share"], price, base_rev, scs["Base"], net_debt, shares, last, mu, hist, years)
+        if "Base" in results:
+            st.markdown("**Which assumption matters most** (Base case, one lever at a time)")
+            lv = v.lever_table(base_rev, scs["Base"], net_debt, shares, last)
+            st.plotly_chart(tornado_figure(lv, results["Base"]["per_share"], price), width="stretch")
+            st.caption("Each driver moves alone: revenue growth by 3 points, EBIT margin by 2 points, discount rate by 1 point "
+                       "(a higher rate gives the low end) and terminal growth by 0.5 point (not below 0%). All other "
+                       "inputs stay at the base case. A long bar means the value is sensitive to that assumption, so it is "
+                       "the one to examine first. Not a forecast.")
         high_tv = [c for c, r in results.items() if r["terminal_share"] > 0.75]
         if high_tv:
             st.warning("More than 75% of the value sits in the terminal value for: " + ", ".join(high_tv) +
@@ -357,6 +365,21 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
                    "Analysis for study only, not a recommendation.")
     else:
         st.info("Not enough data to draw the football field.")
+
+
+def tornado_figure(lv: pd.DataFrame, base: float, price: float) -> go.Figure:
+    """Horizontal bars from each lever's low value to its high value, with a line at the base value."""
+    lv = lv.dropna(subset=["low", "high"])[::-1]                        # largest swing on top
+    fig = go.Figure()
+    fig.add_bar(y=list(lv.index), x=(lv["high"] - lv["low"]).tolist(), base=lv["low"].tolist(), orientation="h",
+                marker_color="#4C78A8", customdata=lv[["low", "high"]].values,
+                hovertemplate="%{y}<br>%{customdata[0]:,.0f} to %{customdata[1]:,.0f}<extra></extra>")
+    fig.add_vline(x=base, line_color="#222222", annotation_text=f"Base {base:,.0f}", annotation_position="top")
+    fig.add_vline(x=price, line_dash="dash", line_color="#E45756", annotation_text=f"Price {price:,.0f}",
+                  annotation_position="bottom")
+    fig.update_layout(title="Value per share when one driver moves, others at base", xaxis_title="Value per share (Rs)",
+                      showlegend=False, height=120 + 50 * max(len(lv), 1), margin=dict(l=10, r=10, t=60, b=40))
+    return fig
 
 
 def sanity_box(value, price, base_rev, sc, net_debt, shares, last, mu, hist, years) -> None:

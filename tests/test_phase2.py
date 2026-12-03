@@ -152,7 +152,8 @@ def test_starting_scenarios_rules():
     assert base.capex_pct == pytest.approx((120 / 1000 + 150 / 1200) / 2)
     assert base.dep_pct == pytest.approx(0.05)
     assert base.nwc_pct == pytest.approx(230 / 1200)
-    assert bear.discount > base.discount > bull.discount
+    assert bear.discount == base.discount == bull.discount == 0.12                      # cases change the business, not the discount rate
+    assert bear.terminal_growth == base.terminal_growth == bull.terminal_growth == 0.04
     assert guided.growth == base.growth and guided.name == "Management-guided"
 
 

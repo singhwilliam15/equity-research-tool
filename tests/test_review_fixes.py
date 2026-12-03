@@ -187,6 +187,8 @@ def test_starting_scenarios_do_not_collapse(n_years, cagr, base, bear, bull):
     assert s["Bear"].growth == pytest.approx(bear, abs=1e-4)
     assert s["Bull"].growth == pytest.approx(bull, abs=1e-4)
     assert s["Bear"].growth < s["Base"].growth < s["Bull"].growth
+    assert s["Bear"].discount == s["Base"].discount == s["Bull"].discount == 0.10      # only growth and margin differ
+    assert s["Bear"].terminal_growth == s["Bull"].terminal_growth == 0.04
 
 
 def test_starting_scenario_limits():
@@ -194,6 +196,7 @@ def test_starting_scenario_limits():
     s = v.starting_scenarios(df, metrics.build(df), 0.10, 0.04)
     assert s["Base"].growth == pytest.approx(0.20) and s["Bull"].growth == pytest.approx(0.30)
     assert s["Bear"].growth == pytest.approx(0.10)               # spread 10%
+    assert s["Bull"].discount == s["Base"].discount == 0.10 and s["Bull"].terminal_growth == 0.04
 
 
 # ---------------------------------------------------------------- step 10: permanent history files

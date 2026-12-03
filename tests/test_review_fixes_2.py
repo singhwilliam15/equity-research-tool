@@ -90,3 +90,40 @@ def test_growth_cannot_help_note_uses_paise():
     note = v.growth_cannot_help_note(flat(nwc_pct=0.28, ebit_margin=0.20))        # profit 0.20 x 0.75 = 15 paise
     assert "28 paise of working capital" in note and "15 paise of after-tax profit" in note and "lowers value" in note
     assert "lowers value" not in v.growth_cannot_help_note(flat(nwc_pct=0.05))
+
+
+# ------------------------------------------------------------ step 3: lever table
+def test_lever_values_on_the_flat_scenario():
+    lv = v.lever_table(1000, flat(), 100, 10)
+    assert lv.loc["EBIT margin", "high"] == pytest.approx(155.0)                # FCFF 1000 x 0.22 x 0.75 = 165, EV 1650
+    assert lv.loc["EBIT margin", "low"] == pytest.approx(125.0)                 # FCFF 135, EV 1350
+    assert lv.loc["Discount rate", "high"] == pytest.approx(156.6667, abs=1e-3)  # EV 150 / 0.09 = 1666.67
+    assert lv.loc["Discount rate", "low"] == pytest.approx(126.3636, abs=1e-3)   # EV 150 / 0.11 = 1363.64
+    assert lv.loc["EBIT margin", "swing"] == pytest.approx(30.0)
+    assert lv.loc["Discount rate", "swing"] == pytest.approx(30.30, abs=0.01)
+    assert (lv["base"] - 140.0).abs().max() < 1e-9
+
+
+def test_lever_table_is_sorted_by_swing_largest_first():
+    lv = v.lever_table(1000, flat(), 100, 10)
+    assert list(lv["swing"]) == sorted(lv["swing"], reverse=True)
+    idx = list(lv.index)
+    assert idx.index("Discount rate") < idx.index("EBIT margin")                # 30.30 beats 30.00
+    assert set(idx) == {"Revenue growth", "EBIT margin", "Discount rate", "Terminal growth"}
+
+
+def test_lever_table_leaves_nan_when_a_move_is_invalid():
+    lv = v.lever_table(1000, flat(discount=0.0505, terminal_growth=0.05), 100, 10)    # discount -1 point goes below terminal growth
+    assert np.isnan(lv.loc["Discount rate", "swing"])                              # 4.05% is below 5% terminal growth
+    assert not np.isnan(lv.loc["EBIT margin", "swing"]) and list(lv.index)[0] in ("Revenue growth", "EBIT margin")
+    assert np.isnan(lv["swing"].iloc[-1])                                           # invalid rows sort last
+
+
+def test_bear_and_bull_keep_base_discount_and_terminal_growth():
+    from tests.test_review_fixes import _history
+    df = _history(10, 0.12)
+    s = v.starting_scenarios(df, metrics.build(df), discount=0.11, terminal_growth=0.035)
+    for case in ("Bear", "Base", "Bull"):
+        assert s[case].discount == 0.11 and s[case].terminal_growth == 0.035
+    assert s["Bear"].ebit_margin == pytest.approx(s["Base"].ebit_margin - 0.02)
+    assert s["Bull"].ebit_margin == pytest.approx(s["Base"].ebit_margin + 0.02)

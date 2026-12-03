@@ -423,8 +423,10 @@ def starting_scenarios(df: pd.DataFrame, m: pd.DataFrame, discount: float, termi
               the CAGR is averaged with the terminal growth rate first (a short history is pulled toward long-run
               growth), then clamped the same way. Latest EBIT margin, 3-yr average capex and depreciation.
       spread = max(0.5 x |base growth|, 3 points)
-      bear  = base growth - spread (floor -5%), margin 2 points lower, discount +1 point, terminal growth -0.5 point
-      bull  = base growth + spread (cap 30%), margin 2 points higher, discount -1 point, terminal growth +0.5 point
+      bear  = base growth - spread (floor -5%), margin 2 points lower
+      bull  = base growth + spread (cap 30%), margin 2 points higher
+    Bear and bull change the business only. Discount rate and terminal growth stay at the base values in every case;
+    the discount rate has its own sensitivity grid and the lever table shows what each driver does alone.
     Items the history cannot supply (working capital) start at 0 and are shown as such.
     """
     from .metrics import cagr
@@ -447,9 +449,7 @@ def starting_scenarios(df: pd.DataFrame, m: pd.DataFrame, discount: float, termi
     dep = capex * 0.8 if pd.isna(dep) else float(dep)
     nwc_pct = float(nwc.iloc[-1]) if len(nwc) else 0.0
     base = Scenario("Base", round(g, 4), float(margin), float(tax), dep, capex, nwc_pct, discount, terminal_growth)
-    bear = replace(base, name="Bear", growth=round(max(g - spread, -0.05), 4), ebit_margin=max(margin - 0.02, 0.0),
-                   discount=discount + 0.01, terminal_growth=max(terminal_growth - 0.005, 0.0))
-    bull = replace(base, name="Bull", growth=round(min(g + spread, 0.30), 4), ebit_margin=margin + 0.02,
-                   discount=max(discount - 0.01, terminal_growth + 0.01), terminal_growth=terminal_growth + 0.005)
+    bear = replace(base, name="Bear", growth=round(max(g - spread, -0.05), 4), ebit_margin=max(margin - 0.02, 0.0))
+    bull = replace(base, name="Bull", growth=round(min(g + spread, 0.30), 4), ebit_margin=margin + 0.02)
     guided = replace(base, name="Management-guided")
     return {"Bear": bear, "Base": base, "Bull": bull, "Management-guided": guided}
