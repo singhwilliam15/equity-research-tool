@@ -9,7 +9,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from . import assumptions, banks, erp as erp_mod, metrics, peers as peers_mod, valuation as v
+from . import assumptions, banks, fetch as fetch_mod, erp as erp_mod, metrics, peers as peers_mod, valuation as v
 
 MACRO_FILE = Path(__file__).resolve().parent.parent / "data" / "snapshots" / "macro" / "valuation_inputs.json"
 CASES = ["Bear", "Base", "Bull", "Management-guided"]
@@ -52,7 +52,8 @@ def football_figure(rows: list[dict], price: float) -> go.Figure:
 
 def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str, source: str, SRC: str,
            default_price: float, default_shares: float, price_res, load_company, rf_reading=None,
-           df_raw: pd.DataFrame | None = None, gold_text: str = "") -> None:
+           df_raw: pd.DataFrame | None = None, gold_text: str = "", quote=None, quote_fn=None,
+           shares_source: str = "") -> None:
     macro = _load_macro()
     if rf_reading is not None and rf_reading.status != "missing" and pd.notna(rf_reading.latest):
         # live (or saved) India 10-year yield from the macro board beats the hand-dated file
@@ -65,9 +66,16 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
                 f"{source} where available. Every assumption below is editable and is a starting point, "
                 "not a forecast.")
     c1, c2 = st.columns(2)
-    price = c1.number_input("Share price", min_value=0.0, value=default_price, format="%.2f", key=f"{ticker}_price")
-    shares = c2.number_input("Shares outstanding", min_value=0.0, value=default_shares, format="%.4f",
-                             key=f"{ticker}_shares")
+    # the key carries the fetched price, so a refreshed price replaces the old one in the box (it stays editable)
+    price = c1.number_input("Share price", min_value=0.0, value=default_price, format="%.2f", key=f"{ticker}_price_{default_price:.2f}")
+    shares = c2.number_input("Shares outstanding (crore)" if unit == "Rs crore" else "Shares outstanding", min_value=0.0,
+                             value=default_shares, format="%.4f", key=f"{ticker}_shares_{default_shares:.4f}")
+    if quote is not None and quote.price:
+        c1.caption(fetch_mod.price_caption(quote))
+    elif quote is not None:
+        st.info("Live price not available right now: type the latest price from NSE (nseindia.com) to continue.")
+    if shares_source:
+        c2.caption(f"Shares from {shares_source}.")
     if not (price > 0 and shares > 0):
         st.info("Enter a price and share count to see multiples, the DCF and the football field.")
         return
@@ -203,7 +211,7 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
             st.caption((pe_default["note"] + " " if pe_default["note"] else "") + "A starting list chosen by Claude "
                        "and not checked by the owner; every ticker was tested for statements on 2026-12-03.")
     peers_df, peer_warns, peer_notes = peers_mod.peer_multiples(
-        [x.strip().upper() for x in peers_txt.split(",") if x.strip()], load_company)
+        [x.strip().upper() for x in peers_txt.split(",") if x.strip()], load_company, quote_fn)
     for w_ in peer_warns:
         st.warning(w_)
     if peer_notes:

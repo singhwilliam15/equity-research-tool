@@ -54,6 +54,12 @@ def company(ticker: str):
     return fetch.fetch_company(ticker)
 
 
+@st.cache_data(show_spinner=False, ttl=900)
+def quote(ticker: str):
+    """Latest traded price with its time. Refreshes every 15 minutes; statements stay cached for an hour."""
+    return fetch.latest_price(ticker)
+
+
 @st.cache_data(show_spinner="Fetching price history...", ttl=3600)
 def prices(ticker: str, currency: str | None):
     return fetch.fetch_prices(ticker, currency)
@@ -99,6 +105,8 @@ with st.sidebar:
                 st.error(f"Could not read the file: {e}")
         template = pd.DataFrame(columns=["year"] + COLUMNS).to_csv(index=False)
         st.download_button("Download blank template", template, "template.csv", "text/csv")
+    if st.button("Refresh price", help="Fetch the latest traded price again. Statements are not re-fetched."):
+        quote.clear()
     st.caption("Money is in Rs crore for Indian companies (millions otherwise). Uploads must use the same unit.")
 
 live_df = res.data if res is not None else None
@@ -150,14 +158,19 @@ if res is not None and res.is_fallback:
 if res is not None and res.meta.get("fx_note"):
     SRC += " " + res.meta["fx_note"]
 
-default_price = float(info.get("currentPrice") or info.get("regularMarketPrice") or 0.0)
+Q = quote(ticker) if ticker else None                       # most recent traded price and when it traded
+default_price = float(Q.price) if Q is not None and Q.price else float(info.get("currentPrice") or info.get("regularMarketPrice") or 0.0)
 divisor = res.meta.get("divisor", 1e7) if res is not None else 1e7
 if info.get("sharesOutstanding"):
     default_shares = float(info["sharesOutstanding"]) / divisor
+    shares_source = (res.meta.get("shares_source") if res is not None else "") or "Yahoo info (sharesOutstanding)"
+    if res is not None and res.is_fallback:
+        shares_source = "saved snapshot (Yahoo sharesOutstanding)"
 elif pd.notna(df["shares_out"].iloc[-1]):
     default_shares = float(df["shares_out"].iloc[-1])
+    shares_source = "latest statements (shares_out)"
 else:
-    default_shares = 0.0
+    default_shares, shares_source = 0.0, "not available"
 mcap_est = default_price * default_shares if default_price > 0 and default_shares > 0 else None
 
 price_res = prices(ticker, info.get("currency")) if ticker and live_df is not None and not res.is_fallback else None
@@ -350,7 +363,8 @@ with T['Quality and management'], guard('Quality and management'):
 # ---------------- valuation ----------------
 with T['Valuation'], guard('Valuation'):
     valuation_ui.render(df, m, info, ticker or "upload", unit, source, SRC, default_price, default_shares,
-                        price_res, company, macro.risk_free_reading(board["in_gsec10"], macro.load_snapshot_file()), df_raw=df_raw, gold_text=gold_note())
+                        price_res, company, macro.risk_free_reading(board["in_gsec10"], macro.load_snapshot_file()), df_raw=df_raw, gold_text=gold_note(),
+                        quote=Q, quote_fn=quote, shares_source=shares_source)
 
 # ---------------- macro link and reconciliation ----------------
 with T['Macro link and reconciliation'], guard('Macro link and reconciliation'):
@@ -370,6 +384,12 @@ with T['Peers'], guard('Peers'):
     if IS_INSURER:
         st.info("Peer comparison for insurers needs measures such as value of new business, embedded value and "
                 "solvency, which are not available from free statements, so no table is built.")
+    def _pq(tk):
+        """Latest traded price of a peer and when it traded (cached for 15 minutes)."""
+        q_ = quote(tk)
+        when = "n/a" if q_.as_of is None else (fetch.fmt_day(q_.as_of) + ("" if q_.kind != "intraday" else f", {q_.as_of:%H:%M}"))
+        return {"Price": q_.price if q_.price else np.nan, "Price as of": (when + (", saved snapshot" if q_.kind == "snapshot" else ""))}
+
     if st.button("Compare") and peers and not IS_INSURER:
         rows = []
         for p in peers:
@@ -384,7 +404,7 @@ with T['Peers'], guard('Peers'):
                              "Loan growth": nd["loan_growth"], "Yield (proxy)": nd["yield_proxy"],
                              "Cost of borrowings (proxy)": nd["cost_of_borrowings_proxy"], "Spread (proxy)": nd["spread_proxy"],
                              "ROA": nd["roa"], "ROE": nd["roe"], "Debt / equity": nd["debt_to_equity"],
-                             "Years": len(pdf), "As of": r_.as_of})
+                             "Years": len(pdf), "As of": r_.as_of, **_pq(p)})
                 continue
             if IS_BANK:
                 bd = banks.derive(pdf).iloc[-1]
@@ -392,7 +412,7 @@ with T['Peers'], guard('Peers'):
                              "NII growth": bd["nii_growth"], "NIM proxy": bd["nim_proxy"],
                              "Cost to income (proxy)": bd["cost_to_income_proxy"], "Non-interest share": bd["fee_share"],
                              "ROA": bd["roa"], "ROE": bd["roe"], "Loan growth": bd["loan_growth"],
-                             "Assets / equity": bd["equity_multiplier"], "Years": len(pdf), "As of": r_.as_of})
+                             "Assets / equity": bd["equity_multiplier"], "Years": len(pdf), "As of": r_.as_of, **_pq(p)})
                 continue
             pm = metrics.build(pdf)
             rows.append({"Ticker": p + (" (snapshot)" if r_.is_fallback else ""),
@@ -400,12 +420,12 @@ with T['Peers'], guard('Peers'):
                          "EBITDA margin": pm["ebitda_margin"].iloc[-1], "ROE": pm["roe"].iloc[-1],
                          "ROCE": pm["roce"].iloc[-1], "ROIC": pm["roic"].iloc[-1],
                          "Debt/Equity": pm["debt_to_equity"].iloc[-1],
-                         "FCF margin": pm["fcf_margin"].iloc[-1], "Years": len(pdf), "As of": r_.as_of})
+                         "FCF margin": pm["fcf_margin"].iloc[-1], "Years": len(pdf), "As of": r_.as_of, **_pq(p)})
         if rows:
             t = pd.DataFrame(rows).set_index("Ticker")
             if IS_BANK or IS_NBFC:
                 xcols = ("Assets / equity", "Debt / equity")
-                pcts = [c for c in t.columns if c not in xcols + ("Years", "As of")]
+                pcts = [c for c in t.columns if c not in xcols + ("Years", "As of", "Price", "Price as of")]
                 st.dataframe(t.style.format({c: "{:.1%}" for c in pcts} | {c: "{:.2f}" for c in xcols if c in t.columns},
                                             na_rep="n/a"), width="stretch")
             else:

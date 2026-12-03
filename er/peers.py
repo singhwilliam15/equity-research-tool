@@ -26,17 +26,23 @@ def default_text(ticker: str, include_self: bool = False, path: Path | None = No
     return ", ".join(([ticker.upper()] if include_self and p else []) + p)
 
 
-def peer_multiples(tickers: list[str], load_company) -> tuple[pd.DataFrame | None, list[str], list[str]]:
+def peer_multiples(tickers: list[str], load_company, quote_fn=None) -> tuple[pd.DataFrame | None, list[str], list[str]]:
     """Peers' current multiples from each peer's latest statements and price.
 
-    load_company(ticker) returns an er.fetch.Fetched. A peer is left out, with a plain message, when its price
+    load_company(ticker) returns an er.fetch.Fetched; quote_fn(ticker) (optional) returns an er.fetch.Quote and gives the price. A peer is left out, with a plain message, when its price
     or share count is missing. Returns (table or None, warnings, notes naming any saved snapshots used)."""
     rows, warns, notes = {}, [], []
     for p in tickers:
         r = load_company(p)
         info = (r.meta or {}).get("info", {})
-        price = info.get("currentPrice") or info.get("regularMarketPrice")
-        sh = (info.get("sharesOutstanding") or 0) / r.meta.get("divisor", 1e7) if r.data is not None else 0
+        q = quote_fn(p) if quote_fn else None
+        price = (q.price if q is not None and q.price else None) or info.get("currentPrice") or info.get("regularMarketPrice")
+        sh = 0
+        if r.data is not None:
+            if info.get("sharesOutstanding"):
+                sh = info["sharesOutstanding"] / r.meta.get("divisor", 1e7)
+            elif "shares_out" in r.data.columns and r.data["shares_out"].notna().any():
+                sh = float(r.data["shares_out"].dropna().iloc[-1])          # already in crore after rescaling
         if r.data is None or not price or not sh:
             warns.append(f"{p}: price or share count not available, so it is left out of the peer multiples.")
             continue
@@ -48,6 +54,8 @@ def peer_multiples(tickers: list[str], load_company) -> tuple[pd.DataFrame | Non
                          "Check its annual report.")
             continue
         rows[p] = {k: v.multiples(price, sh, r.data.dropna(how="all"))[k] for k in v.MULTIPLE_KEYS}
+        if q is not None and q.kind == "snapshot":
+            notes.append(f"{p}: price from the saved snapshot of {fetch.fmt_day(q.as_of)}")
         if r.is_fallback:
             notes.append(f"{p}: saved snapshot from {r.as_of}")
         if (r.meta or {}).get("fx_note"):
