@@ -28,6 +28,162 @@ class Fetched(NamedTuple):
     meta: dict          # info (name, price, sector...), unit label, note
 
 
+INDIAN_SUFFIXES = (".NS", ".BO")
+
+
+def _yf():
+    """The yfinance module. One place to import it, so tests can swap in a fake with no network."""
+    import yfinance
+    return yfinance
+
+
+def currency_for(ticker: str, info: dict | None, fast_info_currency: str | None) -> str | None:
+    """Currency of the listing: info["currency"], else the fast_info currency, else INR for .NS and .BO tickers.
+    Yahoo often returns an empty info on cloud hosts, so an Indian ticker must never come out unknown."""
+    for c in ((info or {}).get("currency"), fast_info_currency):
+        if c:
+            return str(c).upper()
+    return "INR" if ticker.strip().upper().endswith(INDIAN_SUFFIXES) else None
+
+
+class Quote(NamedTuple):
+    price: float | None
+    as_of: pd.Timestamp | None     # time of the trade, in Asia/Kolkata for Indian listings; None when not known
+    source: str                    # e.g. "Yahoo Finance fast_info (delayed about 15 minutes)"
+    kind: str                      # "intraday" | "close" | "snapshot" | "none"
+    currency: str | None
+    exchange: str = ""             # "NSE" | "BSE" | ""
+
+
+def _get(obj, key):
+    """Value from a dict-like or attribute-style object (yfinance's fast_info supports both)."""
+    try:
+        return obj[key]
+    except Exception:
+        return getattr(obj, key, None)
+
+
+def _positive(x) -> float | None:
+    try:
+        x = float(x)
+    except (TypeError, ValueError):
+        return None
+    return x if x > 0 and not np.isnan(x) else None
+
+
+def _exchange(ticker: str) -> str:
+    t = ticker.upper()
+    return "NSE" if t.endswith(".NS") else "BSE" if t.endswith(".BO") else ""
+
+
+def _to_local(ts, ticker: str) -> pd.Timestamp:
+    ts = pd.Timestamp(ts)
+    if _exchange(ticker):
+        ts = ts.tz_localize("Asia/Kolkata") if ts.tzinfo is None else ts.tz_convert("Asia/Kolkata")
+    return ts
+
+
+def latest_price(ticker: str, yf_module=None, snapshot_loader=None) -> Quote:
+    """The most recent traded price the app can get, with the time it was traded.
+
+    Sources, first positive price wins; each is wrapped so one failing never stops the next:
+      1. fast_info last_price (time from the latest 1-minute bar when that call works, else today's date, kind "close")
+      2. daily history, last non-NaN close and its date (kind "close")
+      3. info currentPrice / regularMarketPrice (trade date unknown)
+      4. the saved snapshot's price and date (kind "snapshot")
+    Otherwise price None, kind "none". `yf_module` and `snapshot_loader` exist so tests need no network."""
+    ticker = ticker.strip().upper()
+    ex = _exchange(ticker)
+    ccy = currency_for(ticker, None, None)
+    try:
+        yf = yf_module or _yf()
+        t = yf.Ticker(ticker)
+    except Exception:
+        t = None
+    if t is not None:
+        try:                                                                  # 1. fast_info
+            fi = t.fast_info
+            price = _positive(_get(fi, "last_price"))
+            fi_ccy = _get(fi, "currency")
+            ccy = currency_for(ticker, None, fi_ccy)
+            if price:
+                try:
+                    h = t.history(period="1d", interval="1m")["Close"].dropna()
+                    if h.empty:
+                        raise ValueError("no intraday rows")
+                    return Quote(price, _to_local(h.index[-1], ticker), "Yahoo Finance fast_info (delayed about 15 minutes)",
+                                 "intraday", ccy, ex)
+                except Exception:
+                    return Quote(price, pd.Timestamp(date.today()), "Yahoo Finance fast_info, trade time not available",
+                                 "close", ccy, ex)
+        except Exception:
+            pass
+        try:                                                                  # 2. daily history
+            c = t.history(period="5d", interval="1d")["Close"].dropna()
+            c = c[c > 0]
+            if not c.empty:
+                return Quote(float(c.iloc[-1]), pd.Timestamp(c.index[-1]).tz_localize(None).normalize(),
+                             "Yahoo Finance daily history", "close", ccy, ex)
+        except Exception:
+            pass
+        try:                                                                  # 3. info
+            info = t.info or {}
+            price = _positive(info.get("currentPrice")) or _positive(info.get("regularMarketPrice"))
+            if price:
+                return Quote(price, None, "Yahoo Finance info, trade date not known", "close", currency_for(ticker, info, ccy), ex)
+        except Exception:
+            pass
+    try:                                                                      # 4. saved snapshot
+        snap = (snapshot_loader or load_snapshot)(ticker)
+        price = _positive(((snap.meta or {}).get("info") or {}).get("currentPrice")) if snap is not None else None
+        if price:
+            when = snap.meta.get("price_as_of") or snap.as_of
+            return Quote(price, pd.Timestamp(when), f"saved snapshot of {when}", "snapshot", ccy, ex)
+    except Exception:
+        pass
+    return Quote(None, None, "no price available", "none", ccy, ex)
+
+
+def fmt_day(ts) -> str:
+    """'3 Dec 2026' on every platform (strftime's %-d does not exist on Windows)."""
+    ts = pd.Timestamp(ts)
+    return f"{ts.day} {ts:%b %Y}"
+
+
+def price_caption(q: Quote) -> str:
+    """One line saying what the price is and when it was traded. Empty for kind "none" (the app shows an info box)."""
+    if q.price is None or q.kind == "none":
+        return ""
+    sym = "Rs" if (q.currency or "").upper() == "INR" else (q.currency or "")
+    p = f"{sym} {q.price:,.2f}".strip()
+    if q.kind == "snapshot":
+        return f"{p} from the saved snapshot of {fmt_day(q.as_of)}, not live." if q.as_of is not None else f"{p} from a saved snapshot, not live."
+    if q.kind == "intraday":
+        on = f" on {q.exchange}" if q.exchange else ""
+        zone = " IST" if q.exchange else ""
+        return f"{p}, last traded {fmt_day(q.as_of)}, {q.as_of:%H:%M}{zone}{on} ({q.source})."
+    if q.as_of is None:
+        return f"{p}, latest price with the trade date not known ({q.source})."
+    if "time not available" in q.source:
+        return f"{p}, latest price as of {fmt_day(q.as_of)}, trade time not available ({q.source})."
+    return f"{p}, closing price on {fmt_day(q.as_of)} ({q.source})."
+
+
+def shares_from_yahoo(ticker: str, info: dict | None, yf_module=None) -> tuple[float | None, str]:
+    """Raw shares outstanding: info["sharesOutstanding"], else fast_info["shares"]. Returns (value, where it came from)."""
+    v = _positive((info or {}).get("sharesOutstanding"))
+    if v:
+        return v, "Yahoo info (sharesOutstanding)"
+    try:
+        yf = yf_module or _yf()
+        v = _positive(_get(yf.Ticker(ticker).fast_info, "shares"))
+        if v:
+            return v, "Yahoo fast_info (shares)"
+    except Exception:
+        pass
+    return None, ""
+
+
 def unit_for(currency: str | None) -> tuple[float, str]:
     """Divisor and label so money columns are in Rs crore (INR) or millions (other)."""
     if (currency or "").upper() == "INR":
@@ -55,12 +211,26 @@ def save_snapshot(ticker: str, df: pd.DataFrame, source: str, as_of: str, unit: 
     out["currency"] = info.get("currency") or ""
     # price and share count (raw units) as of the snapshot date, so peer multiples work offline
     out["price"] = info.get("currentPrice") or info.get("regularMarketPrice") or float("nan")
+    out["price_as_of"] = info.get("price_as_of") or (as_of if out["price"].notna().any() else "")
     out["shares_raw"] = info.get("sharesOutstanding") or float("nan")
     out["period_end"] = [(period_ends or {}).get(int(y), "") for y in out.index]
     out["fx_note"] = fx_text or ""
     SNAP_DIR.mkdir(parents=True, exist_ok=True)
     p = snapshot_path(ticker)
     out.to_csv(p)
+    return p
+
+
+def update_snapshot_quote(ticker: str, quote: Quote, shares_raw: float | None = None) -> Path:
+    """Patch an existing snapshot with a dated price (and share count), leaving every statement figure untouched."""
+    p = snapshot_path(ticker)
+    raw = pd.read_csv(p)
+    if quote.price:
+        raw["price"] = float(quote.price)
+        raw["price_as_of"] = (quote.as_of.isoformat() if quote.as_of is not None else date.today().isoformat())
+    if shares_raw:
+        raw["shares_raw"] = float(shares_raw)
+    raw.to_csv(p, index=False)
     return p
 
 
@@ -80,10 +250,14 @@ def load_snapshot(ticker: str) -> Fetched | None:
         meta["period_ends"] = {int(y): str(v) for y, v in raw["period_end"].items() if pd.notna(v) and str(v)}
     if pd.notna(first.get("fx_note")) and str(first.get("fx_note")):
         meta["fx_note"] = str(first["fx_note"])
-    if pd.notna(first.get("price")) and pd.notna(first.get("shares_raw")):
-        meta["info"]["currentPrice"] = float(first["price"])               # dated by the snapshot's as_of
+    if pd.notna(first.get("price")):
+        meta["info"]["currentPrice"] = float(first["price"])
+        pa = first.get("price_as_of")
+        meta["price_as_of"] = str(pa) if pd.notna(pa) and str(pa) else str(first["as_of"])
+    if pd.notna(first.get("shares_raw")):
         meta["info"]["sharesOutstanding"] = float(first["shares_raw"])
-        meta["divisor"] = unit_for(meta["info"]["currency"])[0]
+    meta["info"]["currency"] = currency_for(ticker, meta["info"], None)
+    meta["divisor"] = unit_for(meta["info"]["currency"])[0]
     return Fetched(df, str(first["as_of"]), str(first["source"]), True, meta)
 
 
@@ -199,6 +373,17 @@ def _fetch_core(ticker: str) -> Fetched:
         raw, info = _data.fetch_live(ticker)
         period_ends = dict(raw.attrs.get("period_ends", {}))
         note_fx = ""
+        info = dict(info or {})
+        fast_ccy = None
+        if not info.get("currency") and not ticker.endswith(INDIAN_SUFFIXES):
+            try:
+                fast_ccy = _get(_yf().Ticker(ticker).fast_info, "currency")
+            except Exception:
+                fast_ccy = None
+        info["currency"] = currency_for(ticker, info, fast_ccy)               # never unknown for .NS / .BO, even if info is empty
+        sh_raw, sh_src = shares_from_yahoo(ticker, info)
+        if sh_raw:
+            info["sharesOutstanding"] = sh_raw
         stmt_ccy, price_ccy = (info.get("financialCurrency") or "").upper(), (info.get("currency") or "").upper()
         if stmt_ccy and price_ccy and stmt_ccy != price_ccy:
             # statements and price in different currencies: restate rather than show wrong multiples
@@ -208,7 +393,8 @@ def _fetch_core(ticker: str) -> Fetched:
         df = rescale(raw, divisor)
         if df.dropna(how="all").empty:
             raise RuntimeError("Yahoo returned empty statements.")
-        meta = {"info": info, "unit": unit, "note": "", "divisor": divisor, "period_ends": period_ends, "fx_note": note_fx}
+        meta = {"info": info, "unit": unit, "note": "", "divisor": divisor, "period_ends": period_ends, "fx_note": note_fx,
+                "shares_source": sh_src}
         return Fetched(df, date.today().isoformat(), "Yahoo Finance via yfinance", False, meta)
     except Exception as e:  # any failure: network, rate limit, bad ticker
         snap = load_snapshot(ticker)

@@ -127,3 +127,4 @@ Never fill a data value from memory; anything that cannot be opened goes on the 
 4. Default peers in data/peers.json, prefilled, with offline peer snapshots.
 5. Small fixes: cut-off WACC caption, India 10-year yield fallback (newer of FRED and manual row), optional market value of minorities.
 6. History extraction for Titan, L&T, Tata Steel (stops for owner's PDFs and review).
+7. Latest traded price with its time (er/fetch.py `latest_price`, 15-minute cache), currency never unknown for .NS/.BO, shares from info, then fast_info, then the statements. Snapshots carry a dated price.
