@@ -123,8 +123,25 @@ if df is None or df.dropna(how="all").empty:
 df = df.dropna(how="all")
 if up_df is not None:
     source = f"{source} + uploaded file (upload wins)" if live_df is not None else "uploaded file"
-m = metrics.build(df)
 _ca = assumptions.for_company(ticker) if ticker else assumptions.for_company("UPLOAD")
+df_raw = df                                               # as the statements report it: only the cost of debt uses this
+df = metrics.apply_gold_metal_loans(df, _ca["gold_metal_loans"])      # gold metal loans: debt -> working capital, once, here
+m = metrics.build(df)
+GOLD = _ca["gold_metal_loans"]
+
+
+def gold_note() -> str:
+    """One sentence saying where the gold metal loans reclassification applies, shown on the tabs it touches."""
+    if not GOLD:
+        return ""
+    parts = "; ".join(f"FY{y}: {a:,.0f} {unit} ({GOLD['items'][y]['source'][:90]}..., page {GOLD['items'][y]['page']})"
+                      for y, a in sorted(GOLD["by_year"].items()))
+    return (f"Gold metal loans ({parts}) are repaid in gold and fund the gold inventory, so they are taken out of debt and "
+            "netted against working capital in the years shown only; other years are as reported. This changes debt, "
+            "working capital, ROIC, the WACC weights and the equity bridge. The cost of debt keeps total borrowings "
+            "because interest includes the interest on gold loans.")
+
+
 name = info.get("longName") or ticker or "Uploaded company"
 sector = info.get("sector")
 SRC = f"Source: {source}, as of {as_of}. Units: {unit}. Fiscal years {int(df.index[0])} to {int(df.index[-1])}."
@@ -182,7 +199,7 @@ with T['Overview'], guard('Overview'):
     if _ca["segment_notes"]:
         st.info(_ca["segment_notes"])
     st.markdown("**Things to check**")
-    flags = metrics.red_flags(df, m, (_ca["gold_metal_loans"] or {}).get("value", 0.0))
+    flags = metrics.red_flags(df, m)
     if flags:
         for f_ in flags:
             st.write("- " + f_)
@@ -256,16 +273,12 @@ with T['Cash and leverage'], guard('Cash and leverage'):
     lev = m[["debt_to_equity", "net_debt_to_ebitda", "interest_cover", "dscr"]].rename(columns={
         "debt_to_equity": "Debt to equity (x)", "net_debt_to_ebitda": "Net debt / EBITDA (x)",
         "interest_cover": "Interest cover (x)", "dscr": "DSCR, approx (x)"})
-    gold = (_ca["gold_metal_loans"] or {}).get("value", 0.0)
-    if gold:
-        lev["Debt to equity excl. gold metal loans (x)"] = metrics.debt_to_equity_ex_gold(df, gold)
+    if GOLD:
+        lev["Debt to equity as reported (x)"] = metrics.debt_to_equity_reported(df)
     b.markdown("**Leverage**")
     b.dataframe(lev.style.format("{:.2f}"), width="stretch")
-    if gold:
-        gm = _ca["gold_metal_loans"]
-        b.caption(f"Gold metal loans of {gold:,.0f} {unit} ({gm['fy']}, {gm['source']}, page {gm['page']}) are repaid in gold and "
-                  "fund the gold inventory, so they are treated as working capital, not debt, in the extra row, the red "
-                  "flags and the valuation bridge.")
+    if GOLD:
+        b.caption(gold_note() + " The 'as reported' row puts the gold loans back into debt.")
     cq = m[["cfo_to_ebitda", "cfo_to_net_income", "fcf_margin"]].rename(columns={
         "cfo_to_ebitda": "CFO / EBITDA", "cfo_to_net_income": "CFO / net income", "fcf_margin": "FCF margin"})
     wc = m[["debtor_days", "inventory_days", "payable_days", "cash_conversion_cycle"]].rename(columns={
@@ -335,7 +348,7 @@ with T['Quality and management'], guard('Quality and management'):
 # ---------------- valuation ----------------
 with T['Valuation'], guard('Valuation'):
     valuation_ui.render(df, m, info, ticker or "upload", unit, source, SRC, default_price, default_shares,
-                        price_res, company, board["in_gsec10"])
+                        price_res, company, board["in_gsec10"], df_raw=df_raw, gold_text=gold_note())
 
 # ---------------- macro link and reconciliation ----------------
 with T['Macro link and reconciliation'], guard('Macro link and reconciliation'):

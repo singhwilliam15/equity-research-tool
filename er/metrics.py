@@ -22,6 +22,27 @@ def effective_tax(df: pd.DataFrame) -> pd.Series:
     return eff.where((eff >= 0) & (eff <= 0.45)).fillna(STATUTORY_TAX)
 
 
+def apply_gold_metal_loans(df: pd.DataFrame, gold: dict | None) -> pd.DataFrame:
+    """Return a copy with gold metal loans reclassified from debt to an operating liability.
+
+    gold = {"by_year": {2026: 16070.0, ...}, ...} from the assumptions file. For each year that has a figure:
+    debt -= gold; a new column `gold_metal_loans` holds the amount (NaN in years without a figure).
+    Years without a figure are left unchanged. Nothing is estimated for missing years."""
+    out = df.copy()
+    out["gold_metal_loans"] = np.nan
+    by_year = (gold or {}).get("by_year") or {}
+    for year, amount in by_year.items():
+        y = int(year)
+        if y in out.index and pd.notna(amount) and amount:
+            out.loc[y, "gold_metal_loans"] = float(amount)
+            out.loc[y, "debt"] = out.loc[y, "debt"] - float(amount)
+    return out
+
+
+def _gold_col(df: pd.DataFrame) -> pd.Series:
+    return df["gold_metal_loans"].fillna(0.0) if "gold_metal_loans" in df.columns else pd.Series(0.0, index=df.index)
+
+
 def build(df: pd.DataFrame) -> pd.DataFrame:
     m = pd.DataFrame(index=df.index)
     m["revenue_growth"] = df["revenue"].pct_change()
@@ -60,7 +81,7 @@ def build(df: pd.DataFrame) -> pd.DataFrame:
     # --- cash quality ---
     m["cfo_to_ebitda"] = df["cfo"] / df["ebitda"]
     m["capex_to_depreciation"] = df["capex"].abs() / df["depreciation"].where(df["depreciation"] > 0)
-    nwc = df["receivables"] + df["inventory"] - df["payables"]
+    nwc = df["receivables"] + df["inventory"] - df["payables"] - _gold_col(df)     # gold metal loans fund the gold inventory
     m["nwc"] = nwc
     m["reinvestment_rate"] = (df["capex"].abs() - df["depreciation"] + nwc.diff()) / nopat.where(nopat > 0)
 
@@ -77,16 +98,13 @@ def build(df: pd.DataFrame) -> pd.DataFrame:
     return m
 
 
-def debt_to_equity_ex_gold(df: pd.DataFrame, gold_metal_loans: float) -> pd.Series:
-    """(Debt - gold metal loans) / equity for the latest year only: the figure is a single year's, so earlier years stay NaN."""
-    out = pd.Series(np.nan, index=df.index, name="debt_to_equity_ex_gold")
-    if gold_metal_loans and gold_metal_loans > 0:
-        out.iloc[-1] = (df["debt"].iloc[-1] - gold_metal_loans) / df["equity"].iloc[-1]
-    return out
+def debt_to_equity_reported(df: pd.DataFrame) -> pd.Series:
+    """Debt to equity as the company reports it: reclassified gold metal loans put back into debt."""
+    return (df["debt"] + _gold_col(df)) / df["equity"]
 
 
-def red_flags(df: pd.DataFrame, m: pd.DataFrame, gold_metal_loans: float = 0.0) -> list[str]:
-    """Things to check. Gold metal loans (a jeweller's working capital, repaid in gold) are not counted as debt."""
+def red_flags(df: pd.DataFrame, m: pd.DataFrame) -> list[str]:
+    """Things to check. Debt is already net of any reclassified gold metal loans (apply_gold_metal_loans)."""
     flags = []
     last3 = m.tail(3)
     if last3["cfo_to_net_income"].mean() < 0.7:
@@ -95,10 +113,7 @@ def red_flags(df: pd.DataFrame, m: pd.DataFrame, gold_metal_loans: float = 0.0) 
         flags.append("EBITDA margin is more than 2 points lower than two years ago: find out whether cost, price or mix caused it.")
     if m["interest_cover"].iloc[-1] < 3:
         flags.append("Interest cover is below 3x: earnings cover interest thinly.")
-    de = m["debt_to_equity"].iloc[-1]
-    if gold_metal_loans and gold_metal_loans > 0:
-        de = (df["debt"].iloc[-1] - gold_metal_loans) / df["equity"].iloc[-1]
-    if de > 1:
+    if m["debt_to_equity"].iloc[-1] > 1:
         flags.append("Debt is higher than equity: check refinancing risk and cost of debt.")
     if (m["fcf"].tail(3) < 0).all():
         flags.append("Free cash flow has been negative for three years: growth is being funded from outside.")

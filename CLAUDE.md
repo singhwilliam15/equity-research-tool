@@ -119,3 +119,11 @@ CLAUDE.md
 13. Guidance tracker candidates for Titan, Asian Paints and Sun Pharma (owner reviews).
 Later item: sum-of-the-parts valuation for L&T (core engineering + listed subsidiaries at market value).
 Never fill a data value from memory; anything that cannot be opened goes on the "Data William must enter" list.
+
+## Phase 7: second review fixes (do in order, one commit per step; tests in tests/test_review_fixes_2.py)
+1. Titan's gold metal loans treated the same way everywhere (debt, working capital, ROIC); cost of debt keeps total borrowings.
+2. Sanity box when the base-case DCF is more than 50% from the price; implied discount rate.
+3. Bear and bull change growth and margin only; one-lever-at-a-time tornado table.
+4. Default peers in data/peers.json, prefilled, with offline peer snapshots.
+5. Small fixes: cut-off WACC caption, India 10-year yield fallback (newer of FRED and manual row), optional market value of minorities.
+6. History extraction for Titan, L&T, Tata Steel (stops for owner's PDFs and review).

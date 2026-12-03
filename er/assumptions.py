@@ -52,11 +52,24 @@ def for_company(ticker: str, path: Path | None = None, table=None, mixes: dict |
 
 
 def gold_metal_loans(entry: dict) -> dict | None:
-    """{'value', 'fy', 'source', 'page'} when a figure has been entered (same unit as the statements), else None."""
+    """Gold metal loans by fiscal year: {'by_year': {2026: 16070.0}, 'items': {2026: {'fy', 'source', 'page'}}} or None.
+
+    Reads the new format {"by_year": {"2026": {"value", "source", "page"}}} and the old single-value format
+    {"value", "fy": "FY2026 ...", "source", "page"}; the old format needs a year in its fy text."""
+    import re
     g = entry.get("gold_metal_loans") or {}
-    if g.get("value") is None:
-        return None
-    return {"value": float(g["value"]), "fy": g.get("fy", ""), "source": g.get("source", ""), "page": g.get("page")}
+    by_year, items = {}, {}
+    for y, rec in (g.get("by_year") or {}).items():
+        if rec and rec.get("value") is not None:
+            by_year[int(y)] = float(rec["value"])
+            items[int(y)] = {"fy": rec.get("fy", f"FY{y}"), "source": rec.get("source", ""), "page": rec.get("page")}
+    if g.get("value") is not None:
+        found = re.search(r"(20\d\d)", str(g.get("fy", "")))
+        if found:
+            y = int(found.group(1))
+            by_year.setdefault(y, float(g["value"]))
+            items.setdefault(y, {"fy": g.get("fy", ""), "source": g.get("source", ""), "page": g.get("page")})
+    return {"by_year": by_year, "items": items} if by_year else None
 
 
 def risk_free_policy(path: Path | None = None) -> dict:

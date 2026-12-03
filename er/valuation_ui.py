@@ -51,7 +51,8 @@ def football_figure(rows: list[dict], price: float) -> go.Figure:
 
 
 def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str, source: str, SRC: str,
-           default_price: float, default_shares: float, price_res, load_company, rf_reading=None) -> None:
+           default_price: float, default_shares: float, price_res, load_company, rf_reading=None,
+           df_raw: pd.DataFrame | None = None, gold_text: str = "") -> None:
     macro = _load_macro()
     if rf_reading is not None and rf_reading.status != "missing" and pd.notna(rf_reading.latest):
         # live (or saved) India 10-year yield from the macro board beats the hand-dated file
@@ -85,13 +86,10 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
     ca0 = assumptions.for_company(ticker)
     if ca0["segment_notes"]:
         st.info(ca0["segment_notes"])
-    gold = ca0["gold_metal_loans"]
-    if gold:
-        df = df.copy()
-        df.iloc[-1, df.columns.get_loc("debt")] = df["debt"].iloc[-1] - gold["value"]       # working capital, not debt
-        st.caption(f"Gold metal loans of {gold['value']:,.0f} {unit} ({gold['fy']}, {gold['source']}, page {gold['page']}) "
-                   "are taken out of debt in this tab (WACC weights, multiples and the equity bridge): they are repaid in gold "
-                   "and fund the gold inventory, so they behave like working capital.")
+    if gold_text:
+        st.caption(gold_text)
+    if df_raw is None:
+        df_raw = df                                     # `df` is already adjusted by the app; raw is for the cost of debt only
     last = df.iloc[-1]
     net_debt = (last["debt"] if pd.notna(last["debt"]) else 0.0) - (last["cash"] if pd.notna(last["cash"]) else 0.0)
     base_rev = last["revenue"]
@@ -141,8 +139,10 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
     if not (is_bank or is_insurer):
         tax_now = m["tax_rate"].dropna().iloc[-1] if m["tax_rate"].notna().any() else 0.2517
         debt_now = last["debt"] if pd.notna(last["debt"]) else 0.0
-        debt_prev = df["debt"].iloc[-2] if len(df) > 1 else None
-        kd_raw = v.cost_of_debt(last["interest"], debt_now, debt_prev)
+        # interest includes the interest on gold loans, so the cost of debt divides by total borrowings (unadjusted)
+        raw_now = df_raw["debt"].iloc[-1]
+        raw_prev = df_raw["debt"].iloc[-2] if len(df_raw) > 1 else None
+        kd_raw = v.cost_of_debt(last["interest"], raw_now, raw_prev)
         kd_lo, kd_hi = rf, rf + 0.06
         kd_default = float(min(max(kd_raw, kd_lo), kd_hi)) if pd.notna(kd_raw) else float("nan")
         w1, w2, w3, w4 = st.columns(4)

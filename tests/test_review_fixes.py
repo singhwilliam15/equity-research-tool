@@ -263,40 +263,43 @@ from er import assumptions
 from tests.test_phase1 import frame as _frame1
 
 
-def test_debt_to_equity_excluding_gold_metal_loans():
-    df = _frame1(debt=500.0, equity=400.0)
-    ex = metrics.debt_to_equity_ex_gold(df, 300.0)
-    assert ex.iloc[-1] == pytest.approx(0.5)                         # (500 - 300) / 400
-    assert ex.iloc[:-1].isna().all()                                 # a single year's figure: earlier years stay blank
-    assert metrics.debt_to_equity_ex_gold(df, 0.0).isna().all()
+def test_debt_to_equity_as_reported_puts_gold_loans_back():
+    df = metrics.apply_gold_metal_loans(_frame1(debt=500.0, equity=400.0), {"by_year": {2026: 300.0}})
+    assert (df.loc[2026, "debt"] / df.loc[2026, "equity"]) == pytest.approx(0.5)             # (500 - 300) / 400
+    rep = metrics.debt_to_equity_reported(df)
+    assert rep.loc[2026] == pytest.approx(1.25)                                              # 500 / 400, as the company reports
+    assert rep.loc[2025] == pytest.approx(200 / 800)                                         # no figure for 2025: unchanged
 
 
 def test_debt_flag_does_not_fire_on_gold_loans_alone():
-    df = _frame1(debt=500.0, equity=400.0)
-    m = metrics.build(df)
-    assert any("Debt is higher than equity" in f for f in metrics.red_flags(df, m))                  # 500/400 = 1.25x
-    assert not any("Debt is higher than equity" in f for f in metrics.red_flags(df, m, 300.0))      # 200/400 = 0.5x
-    assert any("Debt is higher than equity" in f for f in metrics.red_flags(df, m, 50.0))           # 450/400 = 1.125x still fires
+    raw = _frame1(debt=500.0, equity=400.0)
+    assert any("Debt is higher than equity" in f for f in metrics.red_flags(raw, metrics.build(raw)))      # 500/400 = 1.25x
+    adj = metrics.apply_gold_metal_loans(raw, {"by_year": {2026: 300.0}})
+    assert not any("Debt is higher than equity" in f for f in metrics.red_flags(adj, metrics.build(adj)))  # 200/400 = 0.5x
+    part = metrics.apply_gold_metal_loans(raw, {"by_year": {2026: 50.0}})
+    assert any("Debt is higher than equity" in f for f in metrics.red_flags(part, metrics.build(part)))    # 450/400 still fires
 
 
 def test_gold_loans_and_segment_notes_load_from_the_assumptions_file(tmp_path):
     import json
     p = tmp_path / "a.json"
     p.write_text(json.dumps({"default_erp": {"value": 0.055}, "companies": {
-        "A.NS": {"gold_metal_loans": {"value": None, "fy": "", "source": "", "page": None}, "segment_notes": "note"},
-        "B.NS": {"gold_metal_loans": {"value": 300, "fy": "FY2026", "source": "Annual report, borrowings note", "page": 400}}}}))
-    a, b, c = (assumptions.for_company(t, p) for t in ("A.NS", "B.NS", "C.NS"))
-    assert a["gold_metal_loans"] is None and a["segment_notes"] == "note"      # blank value = nothing entered
-    assert b["gold_metal_loans"]["value"] == 300 and b["gold_metal_loans"]["page"] == 400
+        "A.NS": {"gold_metal_loans": {"by_year": {}}, "segment_notes": "note"},
+        "B.NS": {"gold_metal_loans": {"by_year": {"2026": {"value": 300, "source": "Annual report, borrowings note", "page": 400}}}},
+        "D.NS": {"gold_metal_loans": {"value": 250, "fy": "FY2025 (31 March 2025)", "source": "old format", "page": 9}}}}))
+    a, b, c, d = (assumptions.for_company(t, p) for t in ("A.NS", "B.NS", "C.NS", "D.NS"))
+    assert a["gold_metal_loans"] is None and a["segment_notes"] == "note"      # nothing entered
+    assert b["gold_metal_loans"]["by_year"] == {2026: 300.0} and b["gold_metal_loans"]["items"][2026]["page"] == 400
     assert c["gold_metal_loans"] is None and c["segment_notes"] == ""
+    assert d["gold_metal_loans"]["by_year"] == {2025: 250.0}                    # the old single-value format still reads
 
 
 def test_shipped_notes_are_present_and_titan_gold_figure_is_entered():
     assert "L&T Finance" in assumptions.for_company("LT.NS")["segment_notes"]
     assert "CERC" in assumptions.for_company("NTPC.NS")["segment_notes"] or "Regulatory Commission" in assumptions.for_company("NTPC.NS")["segment_notes"]
     g = assumptions.for_company("TITAN.NS")["gold_metal_loans"]
-    assert g["value"] == 16070 and g["page"] == 424 and "17.2" in g["source"]      # from the consolidated note, FY2026
-    assert 552 + 15518 == g["value"]                                                # secured + unsecured parts of the note
+    assert g["by_year"] == {2026: 16070.0} and g["items"][2026]["page"] == 424 and "17.2" in g["items"][2026]["source"]
+    assert 552 + 15518 == g["by_year"][2026]                                                # secured + unsecured parts of the note
     import pandas as pd
     snap = pd.read_csv("data/snapshots/companies/TITAN.NS.csv").set_index("year").loc[2026]
     assert snap["debt"] == pytest.approx(11285 + 93 + 461 + 2712 + 16070)           # Yahoo's total debt does include the gold loan
