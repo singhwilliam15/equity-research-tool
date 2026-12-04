@@ -223,3 +223,50 @@ def test_position_is_judged_on_the_average_not_the_stage_1_rate():
     assert reconcile.position(avg, rng["low"], rng["high"])["label"] == "inside"      # the average is inside
     note = reconcile.reconciliation_note("Co", "Sector", avg, rng, {}, stage1=0.12)
     assert "stage-1 rate 12.0%" in note and "averages 9.6%" in note
+
+
+# ---------------- B3-B6: blended range, verdict, rating, your own number ----------------
+METHODS = {"dcf": {"low": 1800, "mid": 2260, "high": 2840},
+           "own_history": {"low": 2000, "mid": 2300, "high": 2600},
+           "peers": {"low": 1500, "mid": 2150, "high": 2800}}
+W = {"dcf": 0.5, "own_history": 0.25, "peers": 0.25}
+
+
+def test_blended_range_by_hand():
+    out = v.blended_fair_value(METHODS, W)
+    assert out["low"] == pytest.approx(1775) and out["mid"] == pytest.approx(2242.5) and out["high"] == pytest.approx(2770)
+    assert out["methods_used"] == ["dcf", "own_history", "peers"] and sum(out["weights_used"].values()) == pytest.approx(1)
+
+
+def test_blend_renormalises_when_a_method_is_missing():
+    out = v.blended_fair_value({k: METHODS[k] for k in ("dcf", "own_history")}, W)
+    assert out["weights_used"]["dcf"] == pytest.approx(2 / 3) and out["weights_used"]["own_history"] == pytest.approx(1 / 3)
+    assert out["mid"] == pytest.approx(2273.3333, abs=1e-3)
+    assert v.blended_fair_value({}, W)["mid"] is None
+
+
+@pytest.mark.parametrize("price,label,upside,rating", [(2501.30, "Fairly valued", -0.1035, "Hold"),
+                                                         (1500, "Undervalued", 0.495, "Buy"),
+                                                         (3000, "Overvalued", -0.2525, "Sell")])
+def test_verdict_and_rating(price, label, upside, rating):
+    b = v.blended_fair_value(METHODS, W)
+    out = v.valuation_verdict(price, b["low"], b["mid"], b["high"])
+    assert out["label"] == label and out["upside_to_mid"] == pytest.approx(upside, abs=5e-4)
+    assert v.rating_for(out["upside_to_mid"]) == rating
+
+
+def test_your_own_number_against_the_price():
+    hi = v.your_number_verdict(2501.30, 2800)
+    assert hi["upside"] == pytest.approx(0.1194, abs=5e-4) and hi["label"] == "Undervalued on your number"
+    mid = v.your_number_verdict(2501.30, 2600)
+    assert mid["upside"] == pytest.approx(0.0394, abs=5e-4) and mid["label"] == "About fairly valued on your number"
+    assert v.your_number_verdict(2501.30, 2000)["label"] == "Overvalued on your number"
+
+
+def test_methods_from_football_rows():
+    rows = [{"method": "P/E: own history", "low": 1900, "high": 2500}, {"method": "EV/EBITDA: own history", "low": 2100, "high": 2700},
+            {"method": "P/E: peers", "low": 1000, "high": 2000}]
+    out = v.methods_from_football({"Bear": 1800, "Base": 2260, "Bull": 2840}, rows)
+    assert out["dcf"] == {"low": 1800, "mid": 2260, "high": 2840}
+    assert out["own_history"] == {"low": 2000, "mid": 2300, "high": 2600}
+    assert out["peers"] == {"low": 1000, "mid": 1500, "high": 2000}

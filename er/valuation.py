@@ -499,3 +499,62 @@ def starting_scenarios(df: pd.DataFrame, m: pd.DataFrame, discount: float, termi
     bull = replace(base, name="Bull", growth=round(min(g + spread, 0.30), 4), ebit_margin=margin + 0.02)
     guided = replace(base, name="Management-guided")
     return {"Bear": bear, "Base": base, "Bull": bull, "Management-guided": guided}
+
+
+# ------------------------------------------------------------------ blended fair-value range and verdict
+DEFAULT_BLEND_WEIGHTS = {"dcf": 0.50, "own_history": 0.25, "peers": 0.25}
+METHOD_LABELS = {"dcf": "DCF (bear, base, bull)", "own_history": "Own-history multiples", "peers": "Peer multiples"}
+
+
+def blended_fair_value(methods: dict, weights: dict) -> dict:
+    """Weighted low / mid / high per share across the methods that exist.
+
+    methods = {"dcf": {"low", "mid", "high"}, ...}; a method may be missing or None. Weights are renormalised
+    over the methods present (and weighted above zero). Returns {"low","mid","high","weights_used","methods_used"};
+    low/mid/high are None when no method is usable."""
+    present = {k: m for k, m in methods.items()
+               if m and all(m.get(x) is not None and pd.notna(m.get(x)) for x in ("low", "mid", "high"))
+               and float(weights.get(k, 0) or 0) > 0}
+    total = sum(float(weights[k]) for k in present)
+    if not present or total <= 0:
+        return {"low": None, "mid": None, "high": None, "weights_used": {}, "methods_used": []}
+    used = {k: float(weights[k]) / total for k in present}
+    out = {x: sum(used[k] * float(present[k][x]) for k in present) for x in ("low", "mid", "high")}
+    out.update({"weights_used": used, "methods_used": list(present)})
+    return out
+
+
+def methods_from_football(values: dict, rows: list[dict]) -> dict:
+    """The three methods the blend uses, built from the scenario values and the football-field rows.
+
+    dcf: low = Bear, mid = Base, high = Bull. own_history / peers: the P/E and EV/EBITDA rows are averaged
+    (low with low, high with high); mid = midpoint of the averaged range. A method with no rows is left out."""
+    out: dict = {}
+    if all(values.get(k) is not None and pd.notna(values.get(k)) for k in ("Bear", "Base", "Bull")):
+        out["dcf"] = {"low": float(values["Bear"]), "mid": float(values["Base"]), "high": float(values["Bull"])}
+    for key, suffix in (("own_history", ": own history"), ("peers", ": peers")):
+        sel = [r for r in rows if r["method"] in ("P/E" + suffix, "EV/EBITDA" + suffix)]
+        if sel:
+            lo, hi = float(np.mean([r["low"] for r in sel])), float(np.mean([r["high"] for r in sel]))
+            out[key] = {"low": lo, "mid": (lo + hi) / 2, "high": hi}
+    return out
+
+
+def valuation_verdict(price: float, low: float, mid: float, high: float) -> dict:
+    """Where the price sits against the blended range: Undervalued below it, Overvalued above it, else Fairly valued."""
+    label = "Undervalued" if price < low else "Overvalued" if price > high else "Fairly valued"
+    position = (price - low) / (high - low) if high > low else float("nan")
+    return {"label": label, "upside_to_mid": mid / price - 1, "position": position}
+
+
+def rating_for(upside: float, buy_at: float = 0.15, sell_at: float = 0.15) -> str:
+    """Research-note style rating from the upside to the central value: Buy at +buy_at or more, Sell at -sell_at or less."""
+    return "Buy" if upside >= buy_at else "Sell" if upside <= -sell_at else "Hold"
+
+
+def your_number_verdict(price: float, fair_value: float, band: float = 0.10) -> dict:
+    """The user's own fair value against the price: upside, and a verdict outside a +/- band."""
+    up = fair_value / price - 1
+    label = ("Undervalued on your number" if up > band else "Overvalued on your number" if up < -band
+             else "About fairly valued on your number")
+    return {"upside": up, "label": label}
