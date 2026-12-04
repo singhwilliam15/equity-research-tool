@@ -209,7 +209,7 @@ def test_fallback_to_snapshot_when_live_fails(tmp_path, monkeypatch):
         raise RuntimeError("network down")
     monkeypatch.setattr(fetch._data, "fetch_live", boom)
     r = fetch.fetch_company("test.ns")
-    assert r.is_fallback and r.as_of == "2026-11-30" and "network down" in r.meta["note"]
+    assert r.is_fallback and r.as_of == "2026-11-30" and "did not respond" in r.meta["note"] and "network down" in r.meta["error"]
     assert r.data.loc[2026, "revenue"] == 1200 and r.meta["info"]["longName"] == "Test Ltd"
 
 

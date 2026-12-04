@@ -102,6 +102,8 @@ def test_no_caption_shows_raw_error_text(monkeypatch):
         raise RuntimeError("HTTPSConnectionPool(host='fred.stlouisfed.org', port=443): Read timed out. (read timeout=30)")
     monkeypatch.setattr(fetch, "fetch_macro_series", boom)
     monkeypatch.setattr(_data, "fetch_live", boom)
+    import streamlit as st
+    st.cache_data.clear()
     at = _open("TCS.NS")
     shown = [e.value for group in (at.caption, at.markdown, at.warning, at.info, at.error, at.text) for e in group]
     assert shown
