@@ -196,6 +196,17 @@ def _from_snapshot(ind: Indicator, snap: pd.DataFrame, status: str, note: str = 
     return r
 
 
+def _saved_after_failure(ind: Indicator, snap: pd.DataFrame, err: Exception | str) -> Reading:
+    """The saved reading with a plain-words note; the technical error goes in extra['error'] (shown in an expander)."""
+    r = _from_snapshot(ind, snap, "snapshot (live fetch failed)")
+    r.extra["error"] = f"{type(err).__name__}: {str(err)[:300]}" if isinstance(err, Exception) else str(err)
+    if r.status == "missing":
+        r.note = "Live source did not respond and no saved reading exists."
+    else:
+        r.note = f"Live source did not respond; showing the saved reading of {fetch.fmt_day(r.latest_date)}."
+    return r
+
+
 def read_indicator(ind: Indicator, snap: pd.DataFrame, fetcher=None) -> Reading:
     """Live where possible, else the saved snapshot, else missing. Never raises."""
     fetcher = fetcher or fetch.fetch_macro_series
@@ -209,10 +220,7 @@ def read_indicator(ind: Indicator, snap: pd.DataFrame, fetcher=None) -> Reading:
             setattr(r, k, v)
         return r
     except Exception as e:
-        r = _from_snapshot(ind, snap, "snapshot (live fetch failed)", f"Live fetch failed ({e}).")
-        if r.status == "missing":
-            r.note = f"Live fetch failed ({e}) and no saved reading exists."
-        return r
+        return _saved_after_failure(ind, snap, e)
 
 
 MANUAL_GSEC10_KEY = "in_gsec10_manual"
@@ -244,13 +252,45 @@ def risk_free_reading(fred: Reading, snap: pd.DataFrame) -> Reading:
     return out
 
 
-def load_board(indicators: list[Indicator] | None = None, fetcher=None, snap: pd.DataFrame | None = None) -> dict:
-    """All readings, fetched in parallel. Returns {key: Reading}."""
+BOARD_BUDGET_S = 12.0
+
+
+def load_board(indicators: list[Indicator] | None = None, fetcher=None, snap: pd.DataFrame | None = None,
+               budget: float = BOARD_BUDGET_S) -> dict:
+    """All readings, fetched in parallel within an overall time budget. Returns {key: Reading}.
+
+    Anything not back within `budget` seconds is shown from its saved reading, so a slow source can never hold the
+    page for long. Worker threads are daemons: a stuck request is abandoned, not waited for."""
+    import queue
+    import threading
+    import time
     indicators = indicators or ALL
     snap = load_snapshot_file() if snap is None else snap
-    with ThreadPoolExecutor(max_workers=8) as ex:
-        readings = list(ex.map(lambda i: read_indicator(i, snap, fetcher), indicators))
-    return {r.indicator.key: r for r in readings}
+    todo, results = queue.Queue(), {}
+    for i in indicators:
+        todo.put(i)
+    deadline = time.monotonic() + budget
+
+    def worker():
+        while time.monotonic() < deadline:
+            try:
+                ind = todo.get_nowait()
+            except queue.Empty:
+                return
+            results[ind.key] = read_indicator(ind, snap, fetcher)
+
+    threads = [threading.Thread(target=worker, daemon=True) for _ in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(max(0.0, deadline - time.monotonic()))
+    out = {}
+    for ind in indicators:
+        r = results.get(ind.key)
+        if r is None:
+            r = _saved_after_failure(ind, snap, "no answer within the time budget")
+        out[ind.key] = r
+    return out
 
 
 def refresh_snapshot(fetcher=None, path: Path | None = None) -> dict:

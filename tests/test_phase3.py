@@ -94,12 +94,13 @@ def test_failed_fetch_falls_back_to_snapshot_with_dates():
                        ["in_forex", "2026-07-01", 655.0, "FRED saved", "2026-11-01", "", ""]])
     r = macro.read_indicator(FOREX, snap, failing)
     assert r.status == "snapshot (live fetch failed)" and r.latest == 655.0
-    assert r.as_of == "2026-11-01" and "network down" in r.note and r.source == "FRED saved"
+    assert r.as_of == "2026-11-01" and r.source == "FRED saved"
+    assert "did not respond" in r.note and "network down" not in r.note and "network down" in r.extra["error"]
 
 
 def test_failed_fetch_and_no_snapshot_is_missing_not_an_error():
     r = macro.read_indicator(FOREX, snap_frame([]), failing)
-    assert r.status == "missing" and np.isnan(r.latest) and "network down" in r.note
+    assert r.status == "missing" and np.isnan(r.latest) and "did not respond" in r.note and "network down" in r.extra["error"]
 
 
 def test_manual_indicator_reads_snapshot_and_missing_when_empty():

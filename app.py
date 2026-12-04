@@ -117,6 +117,9 @@ as_of = res.as_of if res is not None else "n/a"
 
 if res is not None and res.meta.get("note"):
     (st.warning if res.is_fallback else st.error)(res.meta["note"])
+    if res.meta.get("error"):
+        with st.expander("Technical detail"):
+            st.code(res.meta["error"])
 
 df = data.merge_preferring_upload(live_df, up_df)
 if df is None or df.dropna(how="all").empty:

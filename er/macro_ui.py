@@ -66,6 +66,11 @@ def _details(readings: list[macro.Reading]) -> None:
             if r.note:
                 line += f" {r.note}"
             st.markdown(line)
+        errs = [(r.indicator.name, r.extra["error"]) for r in readings if r.extra.get("error")]
+        if errs:
+            with st.expander("Technical detail"):
+                for n, e in errs:
+                    st.code(f"{n}: {e}")
 
 
 def _chart(readings: list[macro.Reading], key: str) -> None:

@@ -232,22 +232,17 @@ def test_manual_gsec_is_used_when_fred_is_missing():
     assert r.latest == pytest.approx(6.50) and "no FRED reading" in r.note
 
 
-def test_fred_fetch_retries_once_with_a_longer_timeout(monkeypatch):
+def test_fred_fetch_uses_a_short_timeout_and_does_not_retry(monkeypatch):
     import requests
     calls = []
 
-    class Resp:
-        text = "DATE,X\n2026-10-01,7.38\n"
-        def raise_for_status(self): pass
-
     def fake_get(url, headers=None, timeout=None):
         calls.append(timeout)
-        if len(calls) == 1:
-            raise requests.Timeout("slow")
-        return Resp()
+        raise requests.Timeout("slow")
     monkeypatch.setattr(requests, "get", fake_get)
-    res = fetch.fetch_macro_series("fred", "X")
-    assert calls == [15, 30] and float(res.data.iloc[-1]) == 7.38
+    with pytest.raises(RuntimeError):
+        fetch.fetch_macro_series("fred", "X")
+    assert calls == [6]                                                  # one try, 6 seconds, then the saved reading
 
 
 def test_minority_interest_at_market_value_replaces_book():

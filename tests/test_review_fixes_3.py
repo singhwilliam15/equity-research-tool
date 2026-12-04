@@ -65,3 +65,47 @@ def test_an_edited_box_keeps_the_user_value_and_says_the_default_moved():
     at.number_input(key="TCS.NS_beta").set_value(1.9).run()
     assert at.number_input(key="TCS.NS_Base_r").value == 15.0
     assert any("default is now" in c.value and "you entered 15" in c.value for c in at.caption)
+
+
+# ------------------------------------------------------------ A2: a slow source cannot hold the page, and errors are in plain words
+from er import macro
+
+
+def test_load_board_returns_within_its_budget_when_every_source_hangs():
+    def hang(provider, code, country=None):
+        time.sleep(20)
+    t0 = time.time()
+    board = macro.load_board(fetcher=hang, budget=12.0)
+    took = time.time() - t0
+    assert took < 13.0, took
+    live = [r for r in board.values() if r.indicator.provider != "manual"]
+    assert live and all(r.status in ("snapshot (live fetch failed)", "missing") for r in live)
+    gs = board["in_gsec10"]
+    assert gs.status == "snapshot (live fetch failed)" and gs.latest > 0                      # the saved reading is used
+    assert "did not respond" in gs.note and "Traceback" not in gs.note
+
+
+def test_failure_notes_are_plain_words_with_the_technical_text_apart():
+    def boom(provider, code, country=None):
+        raise RuntimeError("HTTPSConnectionPool(host='fred.stlouisfed.org', port=443): Read timed out. (read timeout=30)")
+    gs = macro.load_board(fetcher=boom)["in_gsec10"]
+    assert gs.note.startswith("Live source did not respond; showing the saved reading of ")
+    assert "HTTPSConnectionPool" not in gs.note and "Read timed out" not in gs.note
+    assert "HTTPSConnectionPool" in gs.extra["error"]
+
+
+BAD = ("HTTPSConnectionPool", "Read timed out", "RuntimeError", "ConnectionError", "TimeoutError", "Traceback")
+
+
+def test_no_caption_shows_raw_error_text(monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("HTTPSConnectionPool(host='fred.stlouisfed.org', port=443): Read timed out. (read timeout=30)")
+    monkeypatch.setattr(fetch, "fetch_macro_series", boom)
+    monkeypatch.setattr(_data, "fetch_live", boom)
+    at = _open("TCS.NS")
+    shown = [e.value for group in (at.caption, at.markdown, at.warning, at.info, at.error, at.text) for e in group]
+    assert shown
+    for text in shown:
+        assert not any(b in text for b in BAD), text[:200]
+    assert any("did not respond" in t for t in shown)                  # plain words are there
+    assert any("HTTPSConnectionPool" in c.value for c in at.code)       # the detail sits in a code block inside an expander

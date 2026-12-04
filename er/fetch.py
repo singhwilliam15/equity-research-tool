@@ -399,10 +399,12 @@ def _fetch_core(ticker: str) -> Fetched:
     except Exception as e:  # any failure: network, rate limit, bad ticker
         snap = load_snapshot(ticker)
         if snap is not None:
-            snap.meta["note"] = (f"Live fetch failed ({e}). Showing the saved snapshot from {snap.as_of}.")
+            snap.meta["note"] = f"Live data did not respond. Showing the saved snapshot from {fmt_day(snap.as_of)}."
+            snap.meta["error"] = f"{type(e).__name__}: {str(e)[:300]}"
             return snap
         return Fetched(None, date.today().isoformat(), "none", False,
-                       {"info": {}, "unit": "", "note": f"Could not get data for {ticker}: {e}. "
+                       {"info": {}, "unit": "", "error": f"{type(e).__name__}: {str(e)[:300]}",
+                        "note": f"Could not get data for {ticker}. "
                         "No saved snapshot exists for this ticker. Try the NSE form (e.g. TCS.NS) or upload a file."})
 
 
@@ -459,7 +461,7 @@ def parse_fred(text: str) -> pd.Series:
     return s.dropna().sort_index()
 
 
-FRED_RETRY_TIMEOUT = 30
+FRED_TIMEOUT = 6            # seconds; no retry on the page-load path, the saved reading is the fallback
 
 
 def fetch_macro_series(provider: str, code: str, country: str | None = None, timeout: int = 15) -> Fetched:
@@ -476,13 +478,8 @@ def fetch_macro_series(provider: str, code: str, country: str | None = None, tim
             s, src = parse_worldbank(r.json()), f"World Bank Open Data, {code} ({country})"
         elif provider == "fred":
             url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={code}&cosd=2016-01-01"
-            try:
-                r = requests.get(url, headers=HEADERS, timeout=timeout)
-                r.raise_for_status()
-            except Exception:
-                # FRED is slow or refuses from some hosts (seen on Streamlit Cloud): one retry with a longer wait
-                r = requests.get(url, headers=HEADERS, timeout=FRED_RETRY_TIMEOUT)
-                r.raise_for_status()
+            r = requests.get(url, headers=HEADERS, timeout=min(timeout, FRED_TIMEOUT))
+            r.raise_for_status()
             s, src = parse_fred(r.text), f"FRED (St. Louis Fed), series {code}"
         elif provider == "yahoo":
             import yfinance as yf
