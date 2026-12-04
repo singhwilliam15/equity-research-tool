@@ -6,7 +6,7 @@ import streamlit as st
 
 from contextlib import contextmanager
 
-from er import (tickers as tickers_mod, assumptions, banks, banks_ui, nbfc, data, fetch, guidance, interpret, macro, macro_ui, metrics, peers as peers_mod, quality, quality_ui, reconcile,
+from er import (valuation, overview as overview_mod, tickers as tickers_mod, assumptions, banks, banks_ui, nbfc, data, fetch, guidance, interpret, macro, macro_ui, metrics, peers as peers_mod, quality, quality_ui, reconcile,
                 reconcile_ui, scores, valuation_ui)
 from er.schema import COLUMNS, LABELS
 
@@ -208,8 +208,60 @@ with T['India'], guard('India'):
 # ---------------- overview ----------------
 with T['Overview'], guard('Overview'):
     st.subheader(name)
+    _bits = [x for x in (ticker, info.get("sector"), info.get("industry"), info.get("exchange")) if x]
+    if _bits:
+        st.caption(" | ".join(_bits))
     st.caption(SRC)
+    _lender = CATEGORY in ("bank", "nbfc")
+    if info.get("longBusinessSummary"):
+        with st.expander("What the company does (company description from Yahoo Finance)", expanded=True):
+            st.write(info["longBusinessSummary"])
+    else:
+        st.caption("No company description in the saved data. It appears when live data loads; the Quality tab and the "
+                   "annual report describe the business.")
+
+    # market snapshot
+    if default_price > 0 and default_shares > 0:
+        _mu = valuation.multiples(default_price, default_shares, df)
+        mk = st.columns(5)
+        mk[0].metric("Price (Rs)", f"{default_price:,.2f}")
+        mk[1].metric(f"Market cap ({unit})", f"{default_price * default_shares:,.0f}")
+        mk[2].metric("P/E (latest year)", f"{_mu['pe']:.1f}x" if pd.notna(_mu["pe"]) and _mu["pe"] > 0 else "n/m")
+        mk[3].metric("EV / EBITDA", f"{_mu['ev_ebitda']:.1f}x" if pd.notna(_mu["ev_ebitda"]) and _mu["ev_ebitda"] > 0 else "n/m")
+        mk[4].metric("Price / book", f"{_mu['price_to_book']:.1f}x" if pd.notna(_mu["price_to_book"]) and _mu["price_to_book"] > 0 else "n/m")
+        st.caption("Multiples use the latest fiscal year's statements and the price on the Valuation tab; n/m = not meaningful "
+                   "(loss or negative figure). Price date and source are on the Valuation tab.")
+
+    # latest year cards
+    st.markdown(f"**Latest year (FY{df.index[-1]}), {unit}**")
+    _cards = overview_mod.latest_cards(df, m, _lender)
+    cc = st.columns(len(_cards))
+    for col, cd in zip(cc, _cards):
+        col.metric(cd["label"], f"{cd['value']:,.0f}" if pd.notna(cd["value"]) else "n/a",
+                   None if cd["change"] is None or pd.isna(cd["change"]) else f"{cd['change']:+.1%} vs last year")
+
+    # highlights
+    _hl = overview_mod.highlights(df, m, _lender, growth=(banks.cagr_after_breaks(df['revenue'], banks.derive(df))[0] if _lender else None))
+    if _hl:
+        st.markdown("**At a glance**")
+        for h_ in _hl:
+            st.write("- " + h_)
+
+    # year by year
+    st.markdown("**Year by year**")
+    _ht = overview_mod.history_table(df, m, _lender)
+    _fmt = {r: ("{:.1%}" if r in overview_mod.PERCENT_ROWS else "{:.2f}" if r == "Debt to equity" else "{:,.0f}") for r in _ht.index}
+    _shown = _ht.apply(lambda row: row.map(lambda x, f=_fmt[row.name]: "n/a" if pd.isna(x) else f.format(x)), axis=1)
+    st.dataframe(_shown, width="stretch")
+    _fig = go.Figure()
+    _fig.add_bar(x=df.index, y=df["revenue"], name="Revenue", marker_color="#4C78A8")
+    _fig.add_bar(x=df.index, y=df["net_income"], name="Net income", marker_color="#54A24B")
+    _fig.update_layout(barmode="group", height=280, margin=dict(l=10, r=10, t=30, b=30), title=f"Revenue and net income ({unit})",
+                       xaxis=dict(type="category"))
+    st.plotly_chart(_fig, width="stretch")
+
     n_years = len(df)
+    st.markdown("**Key ratios**")
     c = st.columns(5)
     _rep_ov, _roe_rep, _brk = None, None, []
     if CATEGORY in ("bank", "nbfc") and ticker:

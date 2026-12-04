@@ -541,3 +541,31 @@ def test_eternal_opens_with_the_new_sector_map_banner_no_target_and_no_verdict()
     assert any("outside 15% to 35%" in c.value and "25.17%" in c.value for c in at.caption)
     assert at.selectbox(key="ETERNAL.NS_rec_sector").value == "Consumer internet and platforms"
     assert any("Long-term treasury investments" in str(d.value.index.tolist()) for d in at.dataframe)
+
+
+# ---------------- Overview tab content ----------------
+def test_overview_shows_market_snapshot_latest_year_highlights_and_history():
+    at = _open("TCS.NS")
+    labels = [x.label for x in at.metric]
+    for need in ("Price (Rs)", "P/E (latest year)", "EV / EBITDA", "Price / book", "Revenue", "EBITDA", "Net income",
+                 "Free cash flow", "Net debt (negative = net cash)"):
+        assert need in labels, need
+    text = _all_text(at)
+    assert any(t.startswith("**At a glance**") for t in text) and any("Revenue grew" in t or "Revenue fell" in t for t in
+                                                                     [e.value for e in at.markdown])
+    assert any("Year by year" in t for t in text)
+    assert not any(_JUNK.search(t) for t in text if "At a glance" in t)
+
+
+def test_overview_helpers_by_hand():
+    from er import overview, metrics
+    idx = [2024, 2025, 2026]
+    df = pd.DataFrame({"revenue": [100.0, 120.0, 150.0], "net_income": [-10.0, 5.0, 20.0], "ebitda": [10.0, 20.0, 30.0],
+                       "debt": [50.0] * 3, "cash": [100.0] * 3}, index=idx)
+    m = pd.DataFrame({"revenue_growth": [None, .2, .25], "ebitda_margin": [.1, 20 / 120, .2], "cfo_to_net_income": [1, 1, 2.0],
+                      "roce": [.1, .15, .2], "fcf": [1.0, 2.0, 3.0]}, index=idx)
+    cards = {c["label"]: c for c in overview.latest_cards(df, m)}
+    assert cards["Revenue"]["value"] == 150 and cards["Revenue"]["change"] == pytest.approx(0.25)
+    assert cards["Net debt (negative = net cash)"]["value"] == -50
+    hl = overview.highlights(df, m)
+    assert any("grew 25.0%" in h for h in hl) and any("net cash" in h for h in hl) and any("loss in FY2024" in h for h in hl)
