@@ -118,6 +118,32 @@ def is_scaling_company(df: pd.DataFrame, m: pd.DataFrame) -> bool:
     return bool((margins.tail(3) < 0).any())
 
 
+def net_debt_with_treasury(df: pd.DataFrame) -> float:
+    """Latest debt less cash, short-term investments and long-term treasury investments (when the column exists)."""
+    last = df.iloc[-1]
+    cash = sum(float(last[c]) for c in ("cash", "short_term_investments", "long_term_investments")
+               if c in df.columns and pd.notna(last[c]))
+    return (float(last["debt"]) if pd.notna(last["debt"]) else 0.0) - cash
+
+
+def loss_start_note(series: pd.Series) -> str | None:
+    """When a growth figure cannot be worked out because the first year was a loss: 'not meaningful (loss in FY2023),
+    profitable since FY2025'. None when the first year was positive."""
+    s = series.dropna()
+    if not len(s) or s.iloc[0] > 0:
+        return None
+    first_loss = int(s.index[0])
+    later = [int(y) for y, x in s.items() if x > 0 and y > s.index[0]]
+    # profitable since: first year after which every year is positive
+    since = None
+    for y in sorted(later):
+        if all(s[s.index >= y] > 0):
+            since = y
+            break
+    return (f"not meaningful (loss in FY{first_loss}), profitable since FY{since}" if since
+            else f"not meaningful (loss in FY{first_loss})")
+
+
 def red_flags(df: pd.DataFrame, m: pd.DataFrame) -> list[str]:
     """Things to check. Debt is already net of any reclassified gold metal loans (apply_gold_metal_loans)."""
     flags = []
@@ -127,7 +153,10 @@ def red_flags(df: pd.DataFrame, m: pd.DataFrame) -> list[str]:
     if len(m.dropna(subset=["ebitda_margin"])) >= 3 and m["ebitda_margin"].iloc[-1] < m["ebitda_margin"].iloc[-3] - 0.02:
         flags.append("EBITDA margin is more than 2 points lower than two years ago: find out whether cost, price or mix caused it.")
     if m["interest_cover"].iloc[-1] < 3:
-        flags.append("Interest cover is below 3x: earnings cover interest thinly.")
+        if net_debt_with_treasury(df) <= 0:
+            flags.append("Net cash company: interest is mostly on leases, so the interest cover test is not used.")
+        else:
+            flags.append("Interest cover is below 3x: earnings cover interest thinly.")
     if m["debt_to_equity"].iloc[-1] > 1:
         flags.append("Debt is higher than equity: check refinancing risk and cost of debt.")
     if (m["fcf"].tail(3) < 0).all():

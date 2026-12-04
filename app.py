@@ -223,7 +223,11 @@ with T['Overview'], guard('Overview'):
     _win = (f"Counted from {max(_brk)} because assets grew more than {banks.BREAK_GROWTH:.0%} that year "
             "(a merger or similar), so earlier years are not comparable." if _brk else f"Over {n_years} years of data")
     c[0].metric("Revenue CAGR", pct(rev_cagr), help=_win)
-    c[1].metric("Net income CAGR", pct(ni_cagr), help=_win)
+    _loss_note = metrics.loss_start_note(df["net_income"])
+    if _loss_note and pd.isna(ni_cagr):
+        c[1].metric("Net income CAGR", "Not meaningful", help=_loss_note)
+    else:
+        c[1].metric("Net income CAGR", pct(ni_cagr), help=_win)
     c[2].metric("EBITDA margin (latest)", pct(m["ebitda_margin"].iloc[-1]))
     if _roe_rep:
         c[3].metric("ROE (reported)", pct(_roe_rep["value"]),
@@ -231,6 +235,8 @@ with T['Overview'], guard('Overview'):
     else:
         c[3].metric("ROE (latest)", pct(m["roe"].iloc[-1]))
     c[4].metric("ROCE (latest)", pct(m["roce"].iloc[-1]))
+    if _loss_note and pd.isna(ni_cagr):
+        st.caption(f"Net income growth: {_loss_note}.")
     if _roe_rep:
         st.caption(f"ROE reported by the company: {pct(_roe_rep['value'])} ({_roe_rep['source']}, page {_roe_rep['page']}). "
                    f"Calculated from Yahoo: {pct(m['roe'].iloc[-1])}; differs from reported (see the Data tab note). "
@@ -371,6 +377,8 @@ with T['Scores'], guard('Scores'):
     st.markdown("**Altman Z** (original manufacturer model)")
     if z_["warning"]:
         st.warning(z_["warning"])
+    if z_.get("market_note"):
+        st.info(z_["market_note"])
     if z_["components"]:
         st.write(f"Equity value in X4 uses {z_['x4_basis']}. Zone: {z_['zone']}.")
         st.dataframe(pd.Series(z_["components"], name="Value").to_frame().style.format("{:.3f}"), width="stretch")

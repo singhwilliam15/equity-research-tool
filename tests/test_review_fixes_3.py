@@ -452,3 +452,48 @@ def test_valuation_rises_when_the_margin_heads_to_a_target():
     expected = pv + tv / 1.1 ** 6
     assert out["ev"] == pytest.approx(expected) and out["per_share"] == pytest.approx(expected / 10)
     assert out["per_share"] > 5 * flat["per_share"]
+
+
+# ---------------- prompt 4, step 4: flags that fit net-cash and platform companies ----------------
+def _flag_inputs(net_debt, cover):
+    from er import metrics
+    idx = [2024, 2025, 2026]
+    df = pd.DataFrame({"debt": [100.0] * 3, "cash": [100.0, 100.0, 100.0 - net_debt], "short_term_investments": [0.0] * 3}, index=idx)
+    m = pd.DataFrame({"cfo_to_net_income": [1.0] * 3, "ebitda_margin": [0.2] * 3, "interest_cover": [5, 5, cover],
+                      "debt_to_equity": [0.1] * 3, "fcf": [10.0] * 3, "roce": [0.2] * 3}, index=idx)
+    return metrics, df, m
+
+
+def test_interest_cover_flag_skipped_for_net_cash_and_fires_for_net_debt():
+    metrics, df, m = _flag_inputs(net_debt=-500, cover=2)
+    df.loc[2026, "cash"] = 600.0                                              # debt 100 - cash 600 = -500
+    out = metrics.red_flags(df, m)
+    assert not any("Interest cover is below 3x" in f for f in out) and any("Net cash company" in f for f in out)
+    metrics, df, m = _flag_inputs(net_debt=500, cover=2)
+    df.loc[2026, "cash"] = -400.0                                             # debt 100 - cash(-400) = +500
+    assert any("Interest cover is below 3x" in f for f in metrics.red_flags(df, m))
+
+
+def test_treasury_investments_count_as_cash_for_the_flag():
+    from er import metrics
+    df = pd.DataFrame({"debt": [100.0], "cash": [10.0], "short_term_investments": [20.0], "long_term_investments": [200.0]}, index=[2026])
+    assert metrics.net_debt_with_treasury(df) == pytest.approx(-130.0)
+
+
+def test_loss_year_text_instead_of_n_a():
+    from er import metrics
+    s = pd.Series([-400.0, -200.0, 50.0, 300.0], index=[2023, 2024, 2025, 2026])
+    assert metrics.loss_start_note(s) == "not meaningful (loss in FY2023), profitable since FY2025"
+    assert metrics.loss_start_note(pd.Series([10.0, 20.0], index=[2025, 2026])) is None
+
+
+def test_altman_note_when_market_value_supplies_over_half_the_score():
+    from er import scores
+    idx = [2025, 2026]
+    df = pd.DataFrame({"total_assets": [1000.0, 1000.0], "current_assets": [500.0, 500.0], "current_liabilities": [300.0, 300.0],
+                       "retained_earnings": [0.0, 0.0], "ebit": [10.0, 10.0], "total_liabilities": [400.0, 400.0],
+                       "revenue": [500.0, 500.0], "equity": [600.0, 600.0]}, index=idx)
+    big = scores.altman_z(df, market_cap=40000.0)
+    assert "Mostly driven by market value" in big["market_note"]
+    small = scores.altman_z(df, market_cap=300.0)
+    assert small["market_note"] == ""

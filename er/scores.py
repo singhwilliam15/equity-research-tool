@@ -81,7 +81,7 @@ def altman_z(df: pd.DataFrame, year: int | None = None, market_cap: float | None
     """
     year, c, _ = _pair(df, year)
     out = {"year": year, "z": float("nan"), "zone": "Not available", "components": {},
-           "x4_basis": "market cap" if market_cap else "book equity", "warning": ""}
+           "x4_basis": "market cap" if market_cap else "book equity", "warning": "", "market_note": ""}
     if is_financial(sector):
         out["warning"] = ("Altman Z was built for manufacturers. It is not meaningful for banks, NBFCs "
                           "or insurers, because their balance sheets are mostly financial liabilities. "
@@ -101,6 +101,8 @@ def altman_z(df: pd.DataFrame, year: int | None = None, market_cap: float | None
     zone = ("Distress zone (below 1.81)" if z < 1.81 else
             "Grey zone (1.81 to 2.99)" if z <= 2.99 else "Safe zone (above 2.99)")
     out.update(z=z, zone=zone, components=x)
+    if market_cap and z > 0 and 0.6 * x["X4 equity value / liabilities"] > z / 2:
+        out["market_note"] = ("Mostly driven by market value; it says little about operating strength for platform companies.")
     return out
 
 
