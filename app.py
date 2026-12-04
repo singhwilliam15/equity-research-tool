@@ -337,14 +337,25 @@ with T['Scores'], guard('Scores'):
     st.caption(SRC + " These are screens that raise questions. None of them proves anything.")
     p_, z_, b_, s_ = sc["piotroski"], sc["altman"], sc["beneish"], sc["sloan"]
     c = st.columns(4)
-    c[0].metric("Piotroski F-score", f"{p_['score']} / 9" if p_["available"] == 9 else f"{p_['score']} of {p_['available']} tests",
-                help="9 pass/fail tests of profitability, leverage and efficiency. 8-9 strong, 0-2 weak.")
+    _lender = CATEGORY in ("bank", "nbfc")
+    _utility = (info.get("sector") or "").strip().lower() == "utilities"
+    if _utility:
+        st.warning("Read with care for regulated utilities: high leverage is part of the regulated model.")
+    if _lender:
+        c[0].metric("Piotroski F-score", "Not meaningful for lenders",
+                    help="Its tests use current ratios, asset turnover and gross margin, which do not apply to a bank or NBFC.")
+    else:
+        c[0].metric("Piotroski F-score", f"{p_['score']} / 9" if p_["available"] == 9 else f"{p_['score']} of {p_['available']} tests",
+                    help="9 pass/fail tests of profitability, leverage and efficiency. 8-9 strong, 0-2 weak.")
     c[1].metric("Altman Z", num(z_["z"], 2), z_["zone"] if not np.isnan(z_["z"]) else None, delta_color="off")
     c[2].metric("Beneish M", num(b_["m"], 2), help="Above -1.78 may indicate earnings manipulation.")
     c[3].metric("Sloan accruals", pct(s_["ratio"]))
-    st.markdown(f"**Piotroski** ({p_['band']}), fiscal {p_['year']}")
-    st.dataframe(pd.DataFrame([{"Test": n, "Result": "n/a (data missing)" if v is None else ("Pass" if v else "Fail")}
-                               for n, v in p_["tests"]]).set_index("Test"), width="stretch")
+    if _lender:
+        st.markdown("**Piotroski**: Not meaningful for lenders. Use the lender tab (asset quality, capital, margins) instead.")
+    else:
+        st.markdown(f"**Piotroski** ({p_['band']}), fiscal {p_['year']}")
+        st.dataframe(pd.DataFrame([{"Test": n, "Result": "n/a (data missing)" if v is None else ("Pass" if v else "Fail")}
+                                   for n, v in p_["tests"]]).set_index("Test"), width="stretch")
     st.markdown("**Altman Z** (original manufacturer model)")
     if z_["warning"]:
         st.warning(z_["warning"])

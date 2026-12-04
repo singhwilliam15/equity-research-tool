@@ -183,3 +183,19 @@ def test_sanity_box_says_own_history_unavailable_without_year_end_prices():
     box = [t for t in _all_text(at) if "P/E the price implies" in t]
     assert box, "Titan's base case is far from its price, so the sanity box should be present"
     assert "own-history P/E not available (no year-end prices)" in box[0]
+
+
+# ---------------- A6: scores shown only where they apply ----------------
+def test_lender_scores_tab_replaces_piotroski():
+    at = _open("HDFCBANK.NS")
+    p = [x for x in at.metric if x.label == "Piotroski F-score"]
+    assert p and p[0].value == "Not meaningful for lenders"
+    assert any("Not meaningful for lenders" in t for t in _all_text(at))
+
+
+def test_utility_scores_tab_warns_but_keeps_the_number():
+    at = _open("NTPC.NS")
+    assert any("Read with care for regulated utilities: high leverage is part of the regulated model" in w.value
+               for w in at.warning)
+    p = [x for x in at.metric if x.label == "Piotroski F-score"]
+    assert p and "Not meaningful" not in p[0].value and p[0].value.strip() != ""
