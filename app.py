@@ -105,8 +105,6 @@ with st.sidebar:
                 st.error(f"Could not read the file: {e}")
         template = pd.DataFrame(columns=["year"] + COLUMNS).to_csv(index=False)
         st.download_button("Download blank template", template, "template.csv", "text/csv")
-    if st.button("Refresh price", help="Fetch the latest traded price again. Statements are not re-fetched."):
-        quote.clear()
     st.caption("Money is in Rs crore for Indian companies (millions otherwise). Uploads must use the same unit.")
 
 live_df = res.data if res is not None else None

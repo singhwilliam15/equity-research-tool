@@ -196,7 +196,7 @@ def test_valuation_page_opens_with_a_snapshot_price_and_caption_offline(monkeypa
     sel = at.sidebar.selectbox[0]
     sel.select(next(o for o in sel.options if "(TCS.NS)" in o)).run()
     assert not at.exception
-    prices = [n for n in at.number_input if n.label == "Share price"]
+    prices = [n for n in at.number_input if n.label == "Current market price (Rs)"]
     assert prices and prices[0].value > 0
     caps = " ".join(c.value for c in at.caption)
     assert "saved snapshot" in caps and "Rs crore" in caps

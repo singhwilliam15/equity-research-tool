@@ -30,7 +30,7 @@ def open_showcase(ticker):
     name, _ = reconcile.SHOWCASE[ticker]
     at.sidebar.selectbox[0].set_value(f"{name} ({ticker})").run()
     # offline there is no live price, so the Valuation tab asks for one; enter it as a user would
-    next(n for n in at.number_input if n.label == "Share price").set_value(500.0).run()
+    next(n for n in at.number_input if n.label == "Current market price (Rs)").set_value(500.0).run()
     return at
 
 

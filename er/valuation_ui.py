@@ -73,18 +73,73 @@ def reset_scenarios(ticker: str) -> None:
     st.session_state.pop(f"{ticker}_ronic_default", None)
 
 
-def football_figure(rows: list[dict], price: float) -> go.Figure:
-    rows = rows[::-1]
+BLEND_COLOR, YOURS_COLOR = "#2E7D32", "#7B3FA0"
+
+
+def football_figure(rows: list[dict], price: float, blended: dict | None = None, yours: float | None = None) -> go.Figure:
+    rows = list(rows)
+    colors = ["#4C78A8"] * len(rows)
+    if blended and blended.get("low") is not None:
+        rows = [{"method": "Blended fair-value range", "low": blended["low"], "high": blended["high"],
+                 "basis": "Weighted blend of the DCF, own-history and peer ranges (see 'How the range is built')"}] + rows
+        colors = [BLEND_COLOR] + colors
+    rows, colors = rows[::-1], colors[::-1]
     fig = go.Figure()
     fig.add_bar(y=[r["method"] for r in rows], x=[r["high"] - r["low"] for r in rows],
-                base=[r["low"] for r in rows], orientation="h", marker_color="#4C78A8",
+                base=[r["low"] for r in rows], orientation="h", marker_color=colors,
                 customdata=[[r["low"], r["high"], r["basis"]] for r in rows],
                 hovertemplate="%{y}<br>%{customdata[0]:,.0f} to %{customdata[1]:,.0f}<br>%{customdata[2]}<extra></extra>")
     fig.add_vline(x=price, line_dash="dash", line_color="#E45756",
                   annotation_text=f"Price {price:,.0f}", annotation_position="top")
+    if yours:
+        fig.add_vline(x=yours, line_dash="dashdot", line_color=YOURS_COLOR,
+                      annotation_text=f"Your number {yours:,.0f}", annotation_position="bottom")
     fig.update_layout(title="Football field: value per share by method", xaxis_title="Value per share (Rs)",
                       showlegend=False, height=120 + 55 * len(rows), margin=dict(l=10, r=10, t=60, b=40))
     return fig
+
+
+DISCLAIMER = ("Educational exercise built from the assumptions above. It changes when they change. Not investment advice.")
+VERDICT_COLOR = {"Undervalued": "green", "Fairly valued": "gray", "Overvalued": "red"}
+
+
+def summary_blend(box, ticker: str, price: float, values: dict, rows: list[dict], yours: float | None, band: float) -> dict | None:
+    """Fill the summary box at the top of the tab: blended range, verdict, optional rating. Returns the blend."""
+    methods = v.methods_from_football(values, rows)
+    with box:
+        with st.expander("How the range is built"):
+            st.caption("Each method gives a low, central and high value per share. The blend is their weighted average; "
+                       "a method that is missing is left out and the weights of the others are scaled to add up to 100%.")
+            wc = st.columns(3)
+            weights = {k: wc[i].number_input(f"{v.METHOD_LABELS[k]} weight (%)", 0.0, 100.0, 100 * v.DEFAULT_BLEND_WEIGHTS[k],
+                                             5.0, key=f"{ticker}_blend_{k}") / 100 for i, k in enumerate(v.DEFAULT_BLEND_WEIGHTS)}
+            tbl = pd.DataFrame({v.METHOD_LABELS[k]: methods[k] for k in methods}).T.rename(
+                columns={"low": "Low", "mid": "Central", "high": "High"}) if methods else pd.DataFrame()
+            if len(tbl):
+                st.dataframe(tbl.style.format("{:,.0f}"), width="stretch")
+            miss = [v.METHOD_LABELS[k] for k in v.DEFAULT_BLEND_WEIGHTS if k not in methods]
+            if miss:
+                st.caption("Not available for this company, so left out: " + ", ".join(miss) + ".")
+            st.caption("DCF: low = Bear, central = Base, high = Bull. Multiples: the P/E and EV/EBITDA ranges are averaged; "
+                       "central = the middle of the averaged range.")
+        blend = v.blended_fair_value(methods, weights)
+        if blend["mid"] is None:
+            st.info("Not enough methods have data to build a fair-value range.")
+            return None
+        verdict = v.valuation_verdict(price, blend["low"], blend["mid"], blend["high"])
+        line = (f"**{verdict['label']}** against this analysis: fair-value range Rs {blend['low']:,.0f} to Rs {blend['high']:,.0f}, "
+                f"central value Rs {blend['mid']:,.0f} ({verdict['upside_to_mid']:+.1%} from Rs {price:,.0f}).")
+        st.markdown(f"### :{VERDICT_COLOR[verdict['label']]}[{line}]")
+        st.caption(DISCLAIMER)
+        if st.checkbox("Show a research-note style rating", value=False, key=f"{ticker}_show_rating"):
+            t1, t2 = st.columns(2)
+            buy = t1.number_input("Buy at upside of at least (%)", 0.0, 100.0, 15.0, 1.0, key=f"{ticker}_buy_at") / 100
+            sell = t2.number_input("Sell at downside of at least (%)", 0.0, 100.0, 15.0, 1.0, key=f"{ticker}_sell_at") / 100
+            rating = v.rating_for(verdict["upside_to_mid"], buy, sell)
+            st.markdown(f"**Rating on this analysis: {rating}** (central value {verdict['upside_to_mid']:+.1%} from the price; "
+                        f"Buy at +{buy:.0%} or more, Sell at -{sell:.0%} or less, otherwise Hold).")
+            st.caption(DISCLAIMER)
+    return blend
 
 
 def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str, source: str, SRC: str,
@@ -99,20 +154,38 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
             "as_of": rf_reading.latest_date.strftime("%Y-%m-%d"),
             "source": rf_reading.source + f" ({rf_reading.status})",
             "reading_note": rf_reading.note}
-    st.markdown(f"Price in Rs, shares in crore, statements in {unit}. Price and shares are prefilled from "
-                f"{source} where available. Every assumption below is editable and is a starting point, "
-                "not a forecast.")
-    c1, c2 = st.columns(2)
-    # the key carries the fetched price, so a refreshed price replaces the old one in the box (it stays editable)
-    price = c1.number_input("Share price", min_value=0.0, value=default_price, format="%.2f", key=f"{ticker}_price_{default_price:.2f}")
-    shares = c2.number_input("Shares outstanding (crore)" if unit == "Rs crore" else "Shares outstanding", min_value=0.0,
-                             value=default_shares, format="%.4f", key=f"{ticker}_shares_{default_shares:.4f}")
-    if quote is not None and quote.price:
-        c1.caption(fetch_mod.price_caption(quote))
-    elif quote is not None:
-        st.info("Live price not available right now: type the latest price from NSE (nseindia.com) to continue.")
-    if shares_source:
-        c2.caption(f"Shares from {shares_source}.")
+    box = st.container()              # the summary: filled in two steps, inputs now, verdict once the methods have run
+    with box:
+        st.subheader("Valuation summary")
+        st.markdown(f"Price in Rs, shares in crore, statements in {unit}. Price and shares are prefilled from "
+                    f"{source} where available. Every assumption below is editable and is a starting point, "
+                    "not a forecast.")
+        c1, c2, c3 = st.columns(3)
+        # the key carries the fetched price, so a refreshed price replaces the old one in the box (it stays editable)
+        price = c1.number_input("Current market price (Rs)", min_value=0.0, value=default_price, format="%.2f",
+                                key=f"{ticker}_price_{default_price:.2f}")
+        shares = c2.number_input("Shares outstanding (crore)" if unit == "Rs crore" else "Shares outstanding", min_value=0.0,
+                                 value=default_shares, format="%.4f", key=f"{ticker}_shares_{default_shares:.4f}")
+        c3.metric(f"Market cap ({unit})", f"{price * shares:,.0f}", help="Price x shares outstanding")
+        if quote is not None and quote.price:
+            c1.caption(fetch_mod.price_caption(quote))
+        elif quote is not None:
+            st.info("Live price not available right now: type the latest price from NSE (nseindia.com) to continue.")
+        if shares_source:
+            c2.caption(f"Shares from {shares_source}.")
+        if quote is not None and hasattr(quote, "clear"):
+            if c1.button("Refresh price", key=f"{ticker}_refresh",
+                         help="Fetch the latest traded price again. Statements are not re-fetched."):
+                quote.clear()
+                st.rerun()
+        y1, y2 = st.columns([2, 1])
+        yours = y1.number_input("Your fair value per share (Rs), optional", min_value=0.0, value=None, format="%.2f",
+                                key=f"{ticker}_your_fv", help="Leave empty to skip. Compared with the market price below.")
+        band = y2.number_input("Fairly valued band (+/- %)", 0.0, 50.0, 10.0, 1.0, key=f"{ticker}_your_band") / 100
+        if yours and price > 0:
+            yv = v.your_number_verdict(price, yours, band)
+            st.markdown(f"**{yv['label']}**: Rs {yours:,.0f} is {yv['upside']:+.1%} from the market price of Rs {price:,.0f} "
+                        f"(within +/-{band:.0%} counts as about fair).")
     if not (price > 0 and shares > 0):
         st.info("Enter a price and share count to see multiples, the DCF and the football field.")
         return
@@ -415,8 +488,9 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
         hist if len(hist) else None, peers_df,
         price_res.meta.get("low_52w", np.nan) if price_res is not None else np.nan,
         price_res.meta.get("high_52w", np.nan) if price_res is not None else np.nan)
+    blend = summary_blend(box, ticker, price, values, rows, yours, band) if rows else None
     if rows:
-        st.plotly_chart(football_figure(rows, price), width="stretch")
+        st.plotly_chart(football_figure(rows, price, blend, yours), width="stretch")
         st.caption(f"{SRC} Prices: {pr_src}. Each bar is a range, not a target. Hover for how each range is built. "
                    "Where bars disagree, the assumptions behind them are what to investigate. "
                    "Analysis for study only, not a recommendation.")

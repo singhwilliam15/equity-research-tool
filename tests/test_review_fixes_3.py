@@ -270,3 +270,41 @@ def test_methods_from_football_rows():
     assert out["dcf"] == {"low": 1800, "mid": 2260, "high": 2840}
     assert out["own_history"] == {"low": 2000, "mid": 2300, "high": 2600}
     assert out["peers"] == {"low": 1000, "mid": 1500, "high": 2000}
+
+
+def _summary_line(at):
+    hits = [m.value for m in at.markdown if "against this analysis" in m.value]
+    return hits[0] if hits else None
+
+
+def test_summary_box_sits_above_discount_rate_and_rating_is_hidden_until_ticked():
+    at = _open("TCS.NS")
+    heads = [h.value for h in at.subheader]
+    assert "Valuation summary" in heads and "1. Discount rate" in heads
+    assert heads.index("Valuation summary") < heads.index("1. Discount rate")
+    assert [x.label for x in at.number_input][:3].count("Current market price (Rs)") == 1
+    assert any(x.label == "Your fair value per share (Rs), optional" and x.value is None for x in at.number_input)
+    line = _summary_line(at)
+    assert line and any(w in line for w in ("Undervalued", "Fairly valued", "Overvalued"))
+    assert not any("Rating on this analysis" in m.value for m in at.markdown)
+    assert any("Not investment advice" in c.value for c in at.caption)
+    cb = next(c for c in at.checkbox if c.label == "Show a research-note style rating")
+    assert cb.value is False
+    cb.check().run()
+    assert any("Rating on this analysis: " in m.value for m in at.markdown)
+
+
+def test_changing_beta_changes_the_central_value():
+    at = _open("TCS.NS")
+    before = _summary_line(at)
+    beta = next(n for n in at.number_input if n.label == "Beta (this company)")
+    beta.set_value(round(beta.value + 0.5, 2)).run()
+    assert not at.exception
+    assert _summary_line(at) != before
+
+
+def test_your_number_verdict_appears_on_the_page():
+    at = _open("TCS.NS")
+    price = next(n for n in at.number_input if n.label == "Current market price (Rs)").value
+    next(n for n in at.number_input if n.label == "Your fair value per share (Rs), optional").set_value(price * 1.2).run()
+    assert any("Undervalued on your number" in m.value for m in at.markdown)
