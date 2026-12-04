@@ -1,0 +1,232 @@
+{
+ "_about": "Default peers by exact Yahoo industry string, used when a company has no entry of its own in data/peers.json. The lists for the ten showcase industries are copied from the showcase companies' own entries (each ticker was checked for statements on 2026-12-03); Internet Retail was checked on 2026-12-04. Each ticker needs a one-line reason.",
+ "industries": {
+  "Banks - Regional": {
+   "peers": [
+    {
+     "ticker": "HDFCBANK.NS",
+     "reason": "Showcase company in this industry, so a natural peer for any other company in it"
+    },
+    {
+     "ticker": "ICICIBANK.NS",
+     "reason": "Large private-sector bank"
+    },
+    {
+     "ticker": "KOTAKBANK.NS",
+     "reason": "Large private-sector bank"
+    },
+    {
+     "ticker": "AXISBANK.NS",
+     "reason": "Large private-sector bank"
+    },
+    {
+     "ticker": "SBIN.NS",
+     "reason": "Largest public-sector bank"
+    }
+   ],
+   "note": "Copied from the HDFCBANK.NS entry in peers.json"
+  },
+  "Engineering & Construction": {
+   "peers": [
+    {
+     "ticker": "LT.NS",
+     "reason": "Showcase company in this industry, so a natural peer for any other company in it"
+    },
+    {
+     "ticker": "KEC.NS",
+     "reason": "Engineering and construction, power transmission and civil"
+    },
+    {
+     "ticker": "KPIL.NS",
+     "reason": "Engineering and construction, power transmission and infrastructure"
+    },
+    {
+     "ticker": "BHEL.NS",
+     "reason": "Capital goods and power equipment, public sector"
+    }
+   ],
+   "note": "Copied from the LT.NS entry in peers.json"
+  },
+  "Steel": {
+   "peers": [
+    {
+     "ticker": "TATASTEEL.NS",
+     "reason": "Showcase company in this industry, so a natural peer for any other company in it"
+    },
+    {
+     "ticker": "JSWSTEEL.NS",
+     "reason": "Largest private Indian steelmaker"
+    },
+    {
+     "ticker": "SAIL.NS",
+     "reason": "Public-sector integrated steelmaker"
+    },
+    {
+     "ticker": "JINDALSTEL.NS",
+     "reason": "Indian steel producer with long products"
+    }
+   ],
+   "note": "Copied from the TATASTEEL.NS entry in peers.json"
+  },
+  "Information Technology Services": {
+   "peers": [
+    {
+     "ticker": "TCS.NS",
+     "reason": "Showcase company in this industry, so a natural peer for any other company in it"
+    },
+    {
+     "ticker": "INFY.NS",
+     "reason": "Closest listed peer: large Indian IT services company (statements converted from USD, see the screen note)"
+    },
+    {
+     "ticker": "HCLTECH.NS",
+     "reason": "Large Indian IT services company with a similar client base and margin profile"
+    },
+    {
+     "ticker": "WIPRO.NS",
+     "reason": "Large Indian IT services company, a slower grower than TCS"
+    },
+    {
+     "ticker": "TECHM.NS",
+     "reason": "Indian IT services with a telecom-heavy mix"
+    }
+   ],
+   "note": "Copied from the TCS.NS entry in peers.json"
+  },
+  "Luxury Goods": {
+   "peers": [
+    {
+     "ticker": "TITAN.NS",
+     "reason": "Showcase company in this industry, so a natural peer for any other company in it"
+    },
+    {
+     "ticker": "KALYANKJIL.NS",
+     "reason": "Listed jewellery retailer with a gold-heavy balance sheet"
+    },
+    {
+     "ticker": "SENCO.NS",
+     "reason": "Listed jewellery retailer, smaller and more regional"
+    }
+   ],
+   "note": "Copied from the TITAN.NS entry in peers.json"
+  },
+  "Drug Manufacturers - Specialty & Generic": {
+   "peers": [
+    {
+     "ticker": "SUNPHARMA.NS",
+     "reason": "Showcase company in this industry, so a natural peer for any other company in it"
+    },
+    {
+     "ticker": "DRREDDY.NS",
+     "reason": "Large Indian generics company with a large US business"
+    },
+    {
+     "ticker": "CIPLA.NS",
+     "reason": "Large Indian pharma company with strong India and US sales"
+    },
+    {
+     "ticker": "LUPIN.NS",
+     "reason": "Large Indian pharma company with a large US generics business"
+    }
+   ],
+   "note": "Copied from the SUNPHARMA.NS entry in peers.json"
+  },
+  "Oil & Gas Refining & Marketing": {
+   "peers": [
+    {
+     "ticker": "RELIANCE.NS",
+     "reason": "Showcase company in this industry, so a natural peer for any other company in it"
+    },
+    {
+     "ticker": "ONGC.NS",
+     "reason": "Oil and gas producer, comparable to Reliance's energy exploration side"
+    },
+    {
+     "ticker": "IOC.NS",
+     "reason": "Refiner and marketer, comparable to Reliance's refining side"
+    },
+    {
+     "ticker": "BPCL.NS",
+     "reason": "Refiner and marketer, comparable to Reliance's refining side"
+    }
+   ],
+   "note": "Copied from the RELIANCE.NS entry in peers.json"
+  },
+  "Packaged Foods": {
+   "peers": [
+    {
+     "ticker": "BRITANNIA.NS",
+     "reason": "Showcase company in this industry, so a natural peer for any other company in it"
+    },
+    {
+     "ticker": "NESTLEIND.NS",
+     "reason": "Packaged food, a similar premium consumer staples profile"
+    },
+    {
+     "ticker": "TATACONSUM.NS",
+     "reason": "Packaged food and beverages"
+    },
+    {
+     "ticker": "HINDUNILVR.NS",
+     "reason": "Large packaged consumer-staples company; a looser comparison (mostly personal care, some foods and beverages)"
+    }
+   ],
+   "note": "Copied from the BRITANNIA.NS entry in peers.json"
+  },
+  "Specialty Chemicals": {
+   "peers": [
+    {
+     "ticker": "ASIANPAINT.NS",
+     "reason": "Showcase company in this industry, so a natural peer for any other company in it"
+    },
+    {
+     "ticker": "BERGEPAINT.NS",
+     "reason": "Decorative paints, the closest listed peer"
+    },
+    {
+     "ticker": "KANSAINER.NS",
+     "reason": "Decorative and industrial paints"
+    },
+    {
+     "ticker": "INDIGOPNTS.NS",
+     "reason": "Smaller listed decorative-paints company"
+    }
+   ],
+   "note": "Copied from the ASIANPAINT.NS entry in peers.json"
+  },
+  "Utilities - Regulated Electric": {
+   "peers": [
+    {
+     "ticker": "NTPC.NS",
+     "reason": "Showcase company in this industry, so a natural peer for any other company in it"
+    },
+    {
+     "ticker": "POWERGRID.NS",
+     "reason": "Regulated power transmission, public sector"
+    },
+    {
+     "ticker": "TATAPOWER.NS",
+     "reason": "Integrated power generation and distribution"
+    },
+    {
+     "ticker": "NHPC.NS",
+     "reason": "Hydropower generation, public sector"
+    }
+   ],
+   "note": "Copied from the NTPC.NS entry in peers.json"
+  },
+  "Internet Retail": {
+   "peers": [
+    {
+     "ticker": "SWIGGY.NS",
+     "reason": "Listed Indian food-delivery and quick-commerce platform (Instamart), the closest direct competitor to Eternal; also the only other large Indian listed company in this Yahoo industry"
+    },
+    {
+     "ticker": "ETERNAL.NS",
+     "reason": "Eternal (Zomato): food delivery, Blinkit quick commerce, going-out and Hyperpure"
+    }
+   ],
+   "note": "Only two large listed Indian platforms share this industry, so each is the other's only peer. Treat the peer median as a single company."
+  }
+ }
+}

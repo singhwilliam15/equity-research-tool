@@ -8,21 +8,35 @@ import pandas as pd
 from . import fetch, valuation as v
 
 PEERS_FILE = Path(__file__).resolve().parent.parent / "data" / "peers.json"
+INDUSTRY_FILE = Path(__file__).resolve().parent.parent / "data" / "industry_peers.json"
 
 
-def load(ticker: str, path: Path | None = None) -> dict:
-    """{'peers': [{'ticker', 'reason'}], 'note': str} for a ticker; empty for anything not in the file."""
+def load(ticker: str, path: Path | None = None, industry: str | None = None, industry_path: Path | None = None) -> dict:
+    """{'peers': [{'ticker', 'reason'}], 'note': str, 'source': 'company list' | 'industry list' | ''} for a ticker.
+
+    The company's own entry in peers.json comes first; if it has none, the entry for its Yahoo industry in
+    industry_peers.json is used, minus the company itself."""
     try:
         doc = json.loads(Path(path or PEERS_FILE).read_text(encoding="utf8"))
     except (OSError, ValueError):
-        return {"peers": [], "note": ""}
+        doc = {}
     e = doc.get("companies", {}).get(ticker.upper(), {})
-    return {"peers": list(e.get("peers", [])), "note": e.get("note", "") or ""}
+    if e.get("peers"):
+        return {"peers": list(e["peers"]), "note": e.get("note", "") or "", "source": "company list"}
+    if industry:
+        try:
+            ind = json.loads(Path(industry_path or INDUSTRY_FILE).read_text(encoding="utf8")).get("industries", {}).get(industry, {})
+        except (OSError, ValueError):
+            ind = {}
+        peers = [p for p in ind.get("peers", []) if p["ticker"].upper() != ticker.upper()]
+        if peers:
+            return {"peers": peers, "note": ind.get("note", "") or "", "source": "industry list"}
+    return {"peers": [], "note": "", "source": ""}
 
 
-def default_text(ticker: str, include_self: bool = False, path: Path | None = None) -> str:
+def default_text(ticker: str, include_self: bool = False, path: Path | None = None, industry: str | None = None) -> str:
     """Comma-separated peer tickers for a text box; empty for a ticker with no entry."""
-    p = [x["ticker"] for x in load(ticker, path)["peers"]]
+    p = [x["ticker"] for x in load(ticker, path, industry)["peers"]]
     return ", ".join(([ticker.upper()] if include_self and p else []) + p)
 
 

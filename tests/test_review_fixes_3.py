@@ -511,3 +511,21 @@ def test_bridge_adds_long_term_treasury_investments():
 def test_yahoo_row_mapping_picks_the_non_equity_method_line():
     assert _data._MAP["long_term_investments"] == ["Investmentin Financial Assets"]
     assert "Investmentin Financial Assets" not in _data._MAP["equity_investments"] + _data._MAP["short_term_investments"]
+
+
+# ---------------- prompt 4, step 6: default peers by industry ----------------
+def test_eternal_industry_gives_swiggy_as_a_default_peer():
+    from er import peers
+    got = peers.load("ETERNAL.NS", industry="Internet Retail")
+    assert got["source"] == "industry list" and [p["ticker"] for p in got["peers"]] == ["SWIGGY.NS"]
+    assert all(p["reason"] for p in got["peers"])
+    assert peers.default_text("ETERNAL.NS", industry="Internet Retail") == "SWIGGY.NS"
+
+
+def test_company_list_beats_the_industry_list_and_unknown_industry_gives_none():
+    from er import peers
+    own = peers.load("TCS.NS", industry="Internet Retail")
+    assert own["source"] == "company list" and "INFY.NS" in [p["ticker"] for p in own["peers"]]
+    assert peers.load("NEW.NS", industry="Unheard Of")["peers"] == []
+    other = peers.load("INFY.NS", industry="Information Technology Services")
+    assert "TCS.NS" in [p["ticker"] for p in other["peers"]] and "INFY.NS" not in [p["ticker"] for p in other["peers"]]

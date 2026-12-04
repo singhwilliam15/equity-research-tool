@@ -428,7 +428,7 @@ with T['Peers'], guard('Peers'):
     st.markdown("Compare latest-year metrics across companies, calculated the same way for each.")
     default_peers = ("HDFCBANK.NS, ICICIBANK.NS, SBIN.NS, KOTAKBANK.NS, AXISBANK.NS" if IS_BANK
                      else "BAJFINANCE.NS, CHOLAFIN.NS, SHRIRAMFIN.NS, MUTHOOTFIN.NS" if IS_NBFC
-                     else peers_mod.default_text(ticker, include_self=True) if peers_mod.load(ticker or "")["peers"]
+                     else peers_mod.default_text(ticker, include_self=True, industry=info.get("industry")) if peers_mod.load(ticker or "", industry=info.get("industry"))["peers"]
                      else "")
     peers = [p.strip().upper() for p in st.text_input("Tickers, comma separated", default_peers).split(",") if p.strip()]
     if IS_BANK or IS_NBFC:

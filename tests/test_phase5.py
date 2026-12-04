@@ -20,7 +20,7 @@ def test_sector_for_showcase_and_yahoo_labels():
 
 def test_all_showcase_sectors_have_a_map_and_valid_factors():
     sm = reconcile.load_sector_map()
-    assert set(sm) == set(macro.SECTORS) and {s for _, s in reconcile.SHOWCASE.values()} <= set(sm)
+    assert set(sm) == set(macro.SECTORS) == {s for _, s in reconcile.SHOWCASE.values()}
     for sector, d in sm.items():
         assert len(d["revenue"]) >= 3 and len(d["cost"]) >= 1, sector
         assert d["above_justified_by"] and d["below_justified_by"], sector

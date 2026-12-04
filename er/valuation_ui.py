@@ -314,8 +314,8 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
     prices = price_res.meta["fy"] if price_res is not None and price_res.data is not None else None
     hist = (v.historical_multiples(df, prices, price_res.meta.get("split_factor"))
             if prices is not None else pd.DataFrame(columns=v.MULTIPLE_KEYS))
-    pe_default = peers_mod.load(ticker)
-    peers_txt = st.text_input("Peer tickers for multiples (comma separated)", peers_mod.default_text(ticker),
+    pe_default = peers_mod.load(ticker, industry=info.get("industry"))
+    peers_txt = st.text_input("Peer tickers for multiples (comma separated)", peers_mod.default_text(ticker, industry=info.get("industry")),
                               key=f"{ticker}_peers",
                               help="Example: WIPRO.NS, TECHM.NS. Peers' multiples use their latest statements and price. "
                                    "Defaults come from data/peers.json; edit freely.")
@@ -323,7 +323,8 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
         with st.expander("Why these peers"):
             for x in pe_default["peers"]:
                 st.write(f"- **{x['ticker']}**: {x['reason']}")
-            st.caption((pe_default["note"] + " " if pe_default["note"] else "") + "A starting list chosen by Claude "
+            st.caption(("Peers from industry list. " if pe_default["source"] == "industry list" else "")
+                       + (pe_default["note"] + " " if pe_default["note"] else "") + "A starting list chosen by Claude "
                        "and not checked by the owner; every ticker was tested for statements on 2026-12-03.")
     peers_df, peer_warns, peer_notes = peers_mod.peer_multiples(
         [x.strip().upper() for x in peers_txt.split(",") if x.strip()], load_company, quote_fn)

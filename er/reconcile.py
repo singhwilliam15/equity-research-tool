@@ -25,6 +25,7 @@ SHOWCASE = {
     "BRITANNIA.NS": ("Britannia", "Consumer Non-Durables"),
     "ASIANPAINT.NS": ("Asian Paints", "Process Industries"),
     "NTPC.NS": ("NTPC", "Utilities"),
+    "ETERNAL.NS": ("Eternal (Zomato)", "Consumer internet and platforms"),
 }
 # Yahoo sector -> nearest of the ten sectors (Basic Materials is split by industry below)
 YAHOO_SECTOR = {

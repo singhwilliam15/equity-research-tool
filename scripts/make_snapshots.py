@@ -7,12 +7,15 @@ import json
 from er import fetch, peers as peers_mod
 
 SHOWCASE = ["HDFCBANK.NS", "LT.NS", "TATASTEEL.NS", "TCS.NS", "TITAN.NS",
-            "SUNPHARMA.NS", "RELIANCE.NS", "BRITANNIA.NS", "ASIANPAINT.NS", "NTPC.NS"]
+            "SUNPHARMA.NS", "RELIANCE.NS", "BRITANNIA.NS", "ASIANPAINT.NS", "NTPC.NS", "ETERNAL.NS"]
 
 def peer_tickers() -> list[str]:
     doc = json.loads(peers_mod.PEERS_FILE.read_text(encoding="utf8"))
     out = []
     for e in doc["companies"].values():
+        out += [p["ticker"] for p in e["peers"] if p["ticker"] not in out and p["ticker"] not in SHOWCASE]
+    ind = json.loads(peers_mod.INDUSTRY_FILE.read_text(encoding="utf8"))
+    for e in ind["industries"].values():
         out += [p["ticker"] for p in e["peers"] if p["ticker"] not in out and p["ticker"] not in SHOWCASE]
     return out
 
