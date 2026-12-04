@@ -497,3 +497,17 @@ def test_altman_note_when_market_value_supplies_over_half_the_score():
     assert "Mostly driven by market value" in big["market_note"]
     small = scores.altman_z(df, market_cap=300.0)
     assert small["market_note"] == ""
+
+
+# ---------------- prompt 4, step 5: long-term treasury investments in the bridge ----------------
+def test_bridge_adds_long_term_treasury_investments():
+    row = pd.Series(dict(debt=100.0, cash=50.0, short_term_investments=200.0, long_term_investments=300.0,
+                         equity_investments=0.0, minority_interest=0.0))
+    b = v.equity_bridge(1000, row)
+    assert b["equity_value"] == pytest.approx(1450) and b["missing"] == []
+    assert any(r["item"].startswith("Long-term treasury investments") and r["amount"] == 300 for r in b["items"])
+
+
+def test_yahoo_row_mapping_picks_the_non_equity_method_line():
+    assert _data._MAP["long_term_investments"] == ["Investmentin Financial Assets"]
+    assert "Investmentin Financial Assets" not in _data._MAP["equity_investments"] + _data._MAP["short_term_investments"]

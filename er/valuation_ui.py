@@ -487,8 +487,11 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
             st.markdown("From enterprise value to equity value (Base case)")
             st.dataframe(btab.style.format("{:,.0f}"), width="stretch")
             miss = [labels[k] for k in br["missing"]]
+            st.caption("Check against the annual report's investments note: Yahoo's split between treasury and strategic "
+                       "investments can be rough.")
             st.caption(f"Balance-sheet items from {source}, fiscal year {df.index[-1]}. Total debt from Yahoo already "
-                       "includes lease liabilities, so leases are not deducted again. "
+                       "includes lease liabilities, so leases are not deducted again. Long-term treasury investments are Yahoo's "
+                       "'Investmentin Financial Assets' row (held-to-maturity and available-for-sale securities). "
                        + (f"Not available, counted as 0: {', '.join(miss)}." if miss else "All bridge items were available."))
         pick = st.selectbox("Sensitivity grid for", list(results), index=1, key=f"{ticker}_pick")
         sc = scs[pick]

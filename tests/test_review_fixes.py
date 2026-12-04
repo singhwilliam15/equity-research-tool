@@ -118,7 +118,7 @@ def test_ronic_must_be_positive_and_none_keeps_old_formula():
 
 # ---------------------------------------------------------------- step 8: EV to equity bridge
 def _row(**kw):
-    base = dict(debt=300.0, cash=100.0, short_term_investments=50.0, equity_investments=30.0, minority_interest=40.0)
+    base = dict(debt=300.0, cash=100.0, short_term_investments=50.0, long_term_investments=0.0, equity_investments=30.0, minority_interest=40.0)
     base.update(kw)
     return pd.Series(base)
 
@@ -127,7 +127,7 @@ def test_equity_bridge_by_hand():
     b = v.equity_bridge(1000, _row())
     assert b["equity_value"] == pytest.approx(840)             # 1000 - 300 + 100 + 50 + 30 - 40
     assert b["missing"] == []
-    assert [round(r["amount"]) for r in b["items"]] == [-300, 100, 50, 30, -40]
+    assert [round(r["amount"]) for r in b["items"]] == [-300, 100, 50, 0, 30, -40]
 
 
 def test_missing_bridge_items_count_as_zero_and_are_listed():
@@ -136,7 +136,7 @@ def test_missing_bridge_items_count_as_zero_and_are_listed():
     assert b["missing"] == ["short_term_investments", "minority_interest"]
     old_style = pd.Series(dict(debt=300.0, cash=100.0))                   # columns absent altogether
     assert v.equity_bridge(1000, old_style)["equity_value"] == pytest.approx(800)
-    assert v.equity_bridge(1000, old_style)["missing"] == ["short_term_investments", "equity_investments", "minority_interest"]
+    assert v.equity_bridge(1000, old_style)["missing"] == ["short_term_investments", "long_term_investments", "equity_investments", "minority_interest"]
 
 
 def test_bridge_flows_into_dcf_implied_price_and_multiples():

@@ -49,13 +49,17 @@ _MAP = {
     "minority_interest": ["Minority Interest"],
     "short_term_investments": ["Other Short Term Investments", "Short Term Investments"],
     "equity_investments": ["Long Term Equity Investment", "Investments In Other Ventures Under Equity Method"],
+    # Yahoo's non-current "Investmentin Financial Assets" (held-to-maturity + available-for-sale securities). Checked on
+    # ETERNAL, SWIGGY and the nine other showcase companies (2026-12-04): it is separate from "Long Term Equity
+    # Investment" (equity-method stakes) and from "Other Short Term Investments", so nothing is counted twice.
+    "long_term_investments": ["Investmentin Financial Assets"],
 }
 # which statement each line comes from
 _STMT = {c: "income" for c in ["revenue", "ebitda", "ebit", "net_income", "interest", "cogs",
                                "gross_profit", "sga", "pretax_income", "tax", "interest_income",
                                "net_interest_income", "staff_cost", "opex"]}
 _STMT.update({c: "balance" for c in ["net_loans", "investments", "minority_interest",
-                                     "short_term_investments", "equity_investments"]})
+                                     "short_term_investments", "equity_investments", "long_term_investments"]})
 _STMT.update({c: "balance" for c in ["equity", "debt", "total_assets", "current_liabilities", "cash",
                                      "receivables", "inventory", "payables", "current_assets", "ppe",
                                      "total_liabilities", "retained_earnings", "long_term_debt",

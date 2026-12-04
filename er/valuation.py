@@ -84,6 +84,7 @@ def _div(a, b):
 
 BRIDGE_ITEMS = [("debt", "Total debt (includes lease liabilities)", -1), ("cash", "Cash and equivalents", 1),
                 ("short_term_investments", "Short-term investments outside cash", 1),
+                ("long_term_investments", "Long-term treasury investments (bonds, deposits, funds)", 1),
                 ("equity_investments", "Equity-accounted investments (associates, JVs)", 1),
                 ("minority_interest", "Minority interest", -1)]
 
