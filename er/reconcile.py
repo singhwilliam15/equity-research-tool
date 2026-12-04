@@ -147,3 +147,42 @@ def factor_correlations(stock_daily: pd.Series, factors: dict, market_daily: pd.
         rows.append({"factor": key, "n": len(d), "corr": raw, "corr_beyond_market": beyond,
                      "noise_band": band, "reading": reading})
     return pd.DataFrame(rows).set_index("factor") if rows else pd.DataFrame()
+
+
+# ------------------------------------------------------------------ region-weighted top-down growth
+# revenue-mix keys (data/erp/revenue_mix.json) -> the region whose nominal GDP growth stands in for them
+REGION_CODE = {"india": "IND", "us": "USA", "uk": "GBR", "euro": "EMU", "world": "WLD"}
+REGION_LABEL = {"india": "India", "us": "United States", "uk": "United Kingdom", "euro": "Euro area",
+                "world": "World aggregate (rest of world)"}
+_MIX_REGION = {"india": "india", "united_states": "us", "region_north_america": "us", "united_kingdom": "uk",
+               "region_western_europe": "euro", "germany": "euro", "netherlands": "euro"}
+
+
+def region_of(mix_key: str) -> str:
+    """Which growth region a revenue-mix key belongs to; anything not listed is 'world'."""
+    return _MIX_REGION.get(mix_key, "world")
+
+
+def region_shares(shares: dict) -> dict:
+    """Revenue shares by growth region (adds mix keys that fall in the same region)."""
+    out: dict = {}
+    for k, s in shares.items():
+        r = region_of(k)
+        out[r] = out.get(r, 0.0) + float(s)
+    return out
+
+
+def weighted_nominal_growth(shares: dict, growth: dict) -> dict:
+    """Revenue-share-weighted nominal GDP growth. `shares` is by mix key, `growth` by region (fractions).
+    A region with no growth figure borrows the world figure; if that is missing too, returns value None.
+    Returns {'value', 'rows': [{region, share, growth, note}]}."""
+    rows, total = [], 0.0
+    for r, s in region_shares(shares).items():
+        g, note = growth.get(r), ""
+        if g is None or pd.isna(g):
+            g, note = growth.get("world"), "no series loaded; world figure used"
+        if g is None or pd.isna(g):
+            return {"value": None, "rows": rows}
+        rows.append({"region": r, "share": s, "growth": float(g), "note": note})
+        total += s * float(g)
+    return {"value": total, "rows": rows}

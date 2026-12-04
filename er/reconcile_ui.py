@@ -89,8 +89,42 @@ def render(ticker: str, name: str, df: pd.DataFrame, m: pd.DataFrame, info: dict
     st.subheader("3. Top-down growth range")
     real, cpi = load_series("worldbank", "NY.GDP.MKTP.KD.ZG", "IND"), load_series("worldbank", "FP.CPI.TOTL.ZG", "IND")
     nom = reconcile.nominal_gdp_growth(real, cpi) if real is not None and cpi is not None else pd.Series(dtype=float)
-    if len(nom) >= 3:
+    mix_note, mix_rows = None, None
+    try:
+        from . import erp as _erp
+        mix_entry = _erp.load_mixes().get(ticker.upper())
+        mix_shares = _erp.shares_from_amounts(mix_entry["amounts"]) if mix_entry else None
+    except Exception:
+        mix_shares = None
+    if mix_shares and len(nom) >= 3:
+        growth = {}
+        for r_, code in reconcile.REGION_CODE.items():
+            if r_ == "india":
+                growth[r_] = float(nom.tail(3).mean()) / 100
+                continue
+            try:
+                a_, b_ = load_series("worldbank", "NY.GDP.MKTP.KD.ZG", code), load_series("worldbank", "FP.CPI.TOTL.ZG", code)
+                n_ = reconcile.nominal_gdp_growth(a_, b_) if a_ is not None and b_ is not None else pd.Series(dtype=float)
+                growth[r_] = float(n_.tail(3).mean()) / 100 if len(n_) >= 3 else None
+            except Exception:
+                growth[r_] = None
+        wg = reconcile.weighted_nominal_growth(mix_shares, growth)
+        if wg["value"] is not None:
+            mix_rows, mix_note = wg["rows"], f"weighted by where {name} earns its revenue ({mix_entry['fy']})"
+            d_base = wg["value"]
+    if mix_rows is None and len(nom) >= 3:
         d_base = float(nom.tail(3).mean()) / 100
+        mix_note = "India's nominal GDP only: no revenue mix is on file for this company, so it is not weighted by region"
+    if mix_rows is not None:
+        with st.expander("How the top-down growth is weighted by region"):
+            st.dataframe(pd.DataFrame([{"Region": reconcile.REGION_LABEL[r["region"]], "Revenue share": r["share"],
+                                        "Nominal GDP growth (3-yr avg)": r["growth"], "Note": r["note"]}
+                                       for r in mix_rows]).style.format({"Revenue share": "{:.1%}",
+                                       "Nominal GDP growth (3-yr avg)": "{:.1%}"}), width="stretch")
+            st.caption("Revenue shares come from the annual-report geographic split (data/erp/revenue_mix.json). Growth "
+                       "per region = World Bank real GDP growth + consumer inflation, averaged over the last three years.")
+    if len(nom) >= 3:
+        st.caption(f"Base growth: {mix_note}. " if mix_note else "")
         st.caption(f"Nominal GDP growth proxy (World Bank real GDP growth + consumer inflation): "
                    + ", ".join(f"{y}: {x:.1f}%" for y, x in nom.tail(5).items())
                    + ". It is an approximation of nominal growth, not the official GDP deflator.")

@@ -133,3 +133,29 @@ def test_hdfc_overview_shows_reported_roe_with_source():
     assert roe and roe[0].label == "ROE (reported)" and roe[0].value in ("14.3%", "14.29%")
     assert "page" in roe[0].help and "Annual Report" in roe[0].help
     assert any("calculated from Yahoo" in c.value.lower() or "Calculated from Yahoo" in c.value for c in at.caption)
+
+
+# ---------------- A4: top-down growth weighted by where the company earns ----------------
+def test_weighted_growth_half_us_half_india_is_eight_percent():
+    from er import reconcile
+    out = reconcile.weighted_nominal_growth({"united_states": 0.5, "india": 0.5}, {"us": 0.05, "india": 0.11})
+    assert out["value"] == pytest.approx(0.08)
+
+
+def test_region_grouping_and_world_fallback():
+    from er import reconcile
+    assert reconcile.region_of("region_north_america") == "us" and reconcile.region_of("qatar") == "world"
+    out = reconcile.weighted_nominal_growth({"india": 0.6, "global": 0.4}, {"india": 0.10, "world": 0.05})
+    assert out["value"] == pytest.approx(0.08)
+    out = reconcile.weighted_nominal_growth({"united_states": 1.0}, {"us": None, "world": None})
+    assert out["value"] is None
+
+
+def test_macro_link_tab_for_tcs_shows_the_weighting_expander(monkeypatch):
+    def fake(provider, code, country=None, timeout=15):
+        idx = pd.to_datetime([f"{y}-12-31" for y in range(2019, 2025)])
+        val = 6.0 if code.startswith("NY.") else 4.0           # real growth 6, inflation 4 -> nominal 10
+        return fetch.Fetched(pd.Series(val, index=idx), "2025-01-01", "fake", False, {})
+    monkeypatch.setattr(fetch, "fetch_macro_series", fake)
+    at = _open("TCS.NS")
+    assert any("weighted by region" in e.label for e in at.expander)
