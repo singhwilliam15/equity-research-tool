@@ -46,7 +46,7 @@ def _bottom_up(ticker: str, df: pd.DataFrame, m: pd.DataFrame, discount: float) 
 
 
 def render(ticker: str, name: str, df: pd.DataFrame, m: pd.DataFrame, info: dict, board: dict, price_res,
-           load_series, SRC: str) -> None:
+           load_series, SRC: str) -> dict | None:
     sm = reconcile.load_sector_map()
     guess = reconcile.sector_for(ticker, info.get("sector"), info.get("industry"))
     sectors = list(sm)
@@ -55,7 +55,7 @@ def render(ticker: str, name: str, df: pd.DataFrame, m: pd.DataFrame, info: dict
                           help="Chosen from the company's sector label. Change it if the company straddles sectors.")
     if sector is None:
         st.info("No sector map selected: pick the nearest. Nothing below is shown until one is picked.")
-        return
+        return None
     smap = sm[sector]
     st.caption("Sector maps are curated hypotheses (data/sector_map.json), not data. Latest readings come from the "
                "Global and India tabs and keep their dates and sources.")
@@ -186,8 +186,11 @@ def render(ticker: str, name: str, df: pd.DataFrame, m: pd.DataFrame, info: dict
                       margin=dict(l=10, r=10, t=50, b=40))
     st.plotly_chart(fig, width="stretch")
     st.markdown(reconcile.reconciliation_note(name, sector, b["average"], rng, smap, stage1=b["stage1"]))
+    result = {"sector": sector, "avg": b["average"], "stage1": b["stage1"], "low": rng["low"], "high": rng["high"],
+              "position": reconcile.position(b["average"], rng["low"], rng["high"])["label"]}
     st.caption(SRC + (" Bottom-up growth is taken from your Valuation-tab inputs." if from_val else
                       " Bottom-up growth uses the starting rules (open the Valuation tab to set your own).")
                + " The DCF growth rate applies to the first stage of the forecast, so this is a rough comparison. "
                  "This tab states where an estimate sits against a range and what might justify it. "
                  "It is not a buy or sell call.")
+    return result

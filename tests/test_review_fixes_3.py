@@ -129,10 +129,10 @@ def test_cagr_window_starts_after_a_merger_year():
 
 def test_hdfc_overview_shows_reported_roe_with_source():
     at = _open("HDFCBANK.NS")
-    roe = [x for x in at.metric if x.label.startswith("ROE")]
-    assert roe and roe[0].label == "ROE (reported)" and roe[0].value in ("14.3%", "14.29%")
-    assert "page" in roe[0].help and "Annual Report" in roe[0].help
-    assert any("calculated from Yahoo" in c.value.lower() or "Calculated from Yahoo" in c.value for c in at.caption)
+    text = " ".join(m.value for m in at.markdown) + " " + " ".join(c.value for c in at.caption)
+    assert "ROE: **14.3% (reported)**" in text
+    assert "ROE, calculated from Yahoo; differs from reported: **8.9%**" in text
+    assert "Annual Report" in text and "page 460" in text
 
 
 # ---------------- A4: top-down growth weighted by where the company earns ----------------
@@ -544,19 +544,6 @@ def test_eternal_opens_with_the_new_sector_map_banner_no_target_and_no_verdict()
 
 
 # ---------------- Overview tab content ----------------
-def test_overview_shows_market_snapshot_latest_year_highlights_and_history():
-    at = _open("TCS.NS")
-    labels = [x.label for x in at.metric]
-    for need in ("Price (Rs)", "P/E (latest year)", "EV / EBITDA", "Price / book", "Revenue", "EBITDA", "Net income",
-                 "Free cash flow", "Net debt (negative = net cash)"):
-        assert need in labels, need
-    text = _all_text(at)
-    assert any(t.startswith("**At a glance**") for t in text) and any("Revenue grew" in t or "Revenue fell" in t for t in
-                                                                     [e.value for e in at.markdown])
-    assert any("Year by year" in t for t in text)
-    assert not any(_JUNK.search(t) for t in text if "At a glance" in t)
-
-
 def test_overview_helpers_by_hand():
     from er import overview, metrics
     idx = [2024, 2025, 2026]
@@ -569,3 +556,103 @@ def test_overview_helpers_by_hand():
     assert cards["Net debt (negative = net cash)"]["value"] == -50
     hl = overview.highlights(df, m)
     assert any("grew 25.0%" in h for h in hl) and any("net cash" in h for h in hl) and any("loss in FY2024" in h for h in hl)
+
+
+# ---------------- prompt 5: Overview summary, pure functions ----------------
+from er import summary as sm_
+
+
+def _days(end, values):
+    return pd.Series(values, index=pd.date_range(end=end, periods=len(values), freq="D"))
+
+
+def test_price_strip_by_hand():
+    idx = pd.to_datetime(["2025-12-01", "2026-03-01", "2026-06-01", "2026-09-01", "2026-11-30", "2026-12-01"])
+    prices = pd.Series([90.0, 120.0, 80.0, 105.0, 98.0, 100.0], index=idx)
+    nifty = pd.Series([200.0, 205.0, 210.0], index=pd.to_datetime(["2025-12-01", "2026-06-01", "2026-12-01"]))
+    out = sm_.price_strip(prices, nifty, 100.0)
+    assert out["day_change"] == pytest.approx(2.0) and out["day_change_pct"] == pytest.approx(100 / 98 - 1)
+    assert out["low_52w"] == 80 and out["high_52w"] == 120 and out["pos_in_range"] == pytest.approx(0.5)
+    assert out["ret_1y"] == pytest.approx(100 / 90 - 1) and out["index_ret_1y"] == pytest.approx(0.05)
+    assert out["rel_1y"] == pytest.approx((100 / 90 - 1 - 0.05) * 100) and round(out["rel_1y"], 2) == 6.11
+    assert pd.isna(sm_.price_strip(None, None, 100.0)["day_change"])
+
+
+def test_tile_status_rules():
+    assert sm_.tile_status("returns_spread", 45.1) == "green" and sm_.tile_status("returns_spread", 3) == "amber"
+    assert sm_.tile_status("returns_spread", -2) == "amber"
+    assert sm_.tile_status("net_debt_ebitda", -0.4) == "green" and sm_.tile_status("net_debt_ebitda", 2.0) == "amber"
+    assert sm_.tile_status("net_debt_ebitda", 3.5) == "red"
+    assert sm_.tile_status("cfo_ni", 1.1) == "green" and sm_.tile_status("cfo_ni", 0.5) == "amber"
+    assert sm_.tile_status("growth_margin", 0.0, growth=0.1) == "green" and sm_.tile_status("growth_margin", -0.02, growth=0.1) == "amber"
+    assert sm_.worst("green", "amber") == "amber" and sm_.worst("green", "red", "amber") == "red" and sm_.worst("grey") == "grey"
+
+
+def test_projection_table_by_hand():
+    idx = [2025, 2026]
+    df = pd.DataFrame({"revenue": [900.0, 1000.0], "ebit": [180.0, 200.0]}, index=idx)
+    m = pd.DataFrame({"revenue_growth": [0.1, 0.1111], "ebit_margin": [0.2, 0.2], "fcf": [100.0, 120.0]}, index=idx)
+    sc = _flat(growth=0.10, ebit_margin=0.20, years=10)
+    t = sm_.projection_table(df, m, sc, 3)
+    assert list(t.columns) == ["FY2025A", "FY2026A", "FY2027E", "FY2028E", "FY2029E"]
+    assert t.loc["Revenue", ["FY2027E", "FY2028E", "FY2029E"]].tolist() == pytest.approx([1100, 1210, 1331])
+    assert t.loc["EBIT", ["FY2027E", "FY2028E", "FY2029E"]].tolist() == pytest.approx([220, 242, 266.2])
+    t2 = sm_.projection_table(df, m, _flat(growth=0.10, ebit_margin=0.20, target_margin=0.30, margin_years=5, years=10), 3)
+    assert t2.loc["EBIT margin", "FY2027E"] == pytest.approx(0.22)
+
+
+def test_peer_rank_exchange_label_and_strengths():
+    assert sm_.peer_rank({"pe": 18.7}, [{"pe": 25}, {"pe": 22}, {"pe": 15}], "pe", True) == (2, 4)
+    assert sm_.peer_rank({"pe": float("nan")}, [{"pe": 25}], "pe", True) == (0, 0)
+    assert sm_.exchange_label("NSI", "TCS.NS") == "NSE" and sm_.exchange_label(None, "TCS.NS") == "NSE"
+    assert sm_.exchange_label(None, "X.BO") == "BSE" and sm_.exchange_label("BSE", "X.BO") == "BSE"
+    tiles = [{"status": "green", "strength": f"s{i}"} for i in range(5)] + [{"status": "amber", "check": f"c{i}"} for i in range(5)]
+    s, c = sm_.strengths_and_checks(tiles, ["red flag A"], 3)
+    assert s == ["s0", "s1", "s2"] and c == ["red flag A", "c0", "c1"]
+    assert sm_.strengths_and_checks([], [], 3) == ([], [])
+
+
+# ---------------- prompt 5: Overview summary, through the app ----------------
+def _verdict_text(at):
+    return [m.value for m in at.markdown if "fair-value range" in m.value and m.value.startswith("###")]
+
+
+def test_overview_verdict_matches_the_valuation_summary_and_follows_a_beta_edit():
+    at = _open("TCS.NS")
+    for _ in range(2):
+        lines = [m.value for m in at.markdown if "fair-value range" in m.value]
+        ov = next(x for x in lines if x.startswith("### :") and "against this analysis" not in x)
+        val = next(x for x in lines if "against this analysis" in x)
+        central = lambda s: re.search(r"central value Rs ([\d,]+)", s).group(1)
+        label = lambda s: re.search(r"\*\*([A-Za-z ]+)\*\*", s).group(1)
+        assert central(ov) == central(val) and label(ov) == label(val)
+        beta = next(n for n in at.number_input if n.label == "Beta (this company)")
+        beta.set_value(round(beta.value + 0.6, 2)).run()
+
+
+def test_overview_has_no_years_warning_no_key_ratios_and_a_collapsed_description():
+    at = _open("TCS.NS")
+    text = _all_text(at)
+    assert not any("years of data" in t and "Only" in t for t in text)
+    assert not any("Key ratios" in t for t in text)
+    assert not any(e.label.startswith("Full company description") and e.proto.expanded for e in at.expander)
+    assert any(e.label == "Year by year" for e in at.expander)
+    titles = " ".join(m.value for m in at.markdown)
+    for tab in ("Growth and margins", "Returns", "Cash and leverage", "Scores", "Quality and management", "Macro link",
+                "Peers", "Valuation detail"):
+        assert f"**{tab}**" in titles, tab
+    assert any("More in the Returns tab" in c.value for c in at.caption)
+
+
+def test_overview_for_a_lender_has_lender_tiles_and_no_piotroski_tile():
+    at = _open("HDFCBANK.NS")
+    titles = " ".join(m.value for m in at.markdown)
+    for t in ("Asset quality", "Capital and funding", "Margin", "Returns and valuation"):
+        assert f"**{t}**" in titles, t
+    assert "**Scores**" not in titles and "Piotroski" not in titles.split("What the analysis says")[1].split("Actuals and the Base-case")[0]
+
+
+def test_overview_for_eternal_asks_for_a_target_margin():
+    at = _open("ETERNAL.NS")
+    assert any("Set a target margin on the Valuation tab to see a verdict." in i.value for i in at.info)
+    assert any("From the Valuation tab assumptions; educational, not investment advice." in c.value for c in at.caption)

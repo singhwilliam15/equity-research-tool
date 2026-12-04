@@ -104,7 +104,7 @@ VERDICT_COLOR = {"Undervalued": "green", "Fairly valued": "gray", "Overvalued": 
 
 
 def summary_blend(box, ticker: str, price: float, values: dict, rows: list[dict], yours: float | None, band: float,
-                  needs_target: bool = False) -> dict | None:
+                  needs_target: bool = False, out: dict | None = None) -> dict | None:
     """Fill the summary box at the top of the tab: blended range, verdict, optional rating. Returns the blend."""
     methods = v.methods_from_football(values, rows)
     with box:
@@ -124,6 +124,8 @@ def summary_blend(box, ticker: str, price: float, values: dict, rows: list[dict]
             st.caption("DCF: low = Bear, central = Base, high = Bull. Multiples: the P/E and EV/EBITDA ranges are averaged; "
                        "central = the middle of the averaged range.")
         blend = v.blended_fair_value(methods, weights)
+        if out is not None:
+            out["needs_target"] = needs_target
         if needs_target:
             st.info("Set a target margin first. This company is still scaling, so a verdict built on today's margin would "
                     "mislead; enter a target EBIT margin in section 3 (Scenario DCF).")
@@ -132,6 +134,8 @@ def summary_blend(box, ticker: str, price: float, values: dict, rows: list[dict]
             st.info("Not enough methods have data to build a fair-value range.")
             return None
         verdict = v.valuation_verdict(price, blend["low"], blend["mid"], blend["high"])
+        if out is not None:
+            out.update(blend=blend, verdict=verdict)
         line = (f"**{verdict['label']}** against this analysis: fair-value range Rs {blend['low']:,.0f} to Rs {blend['high']:,.0f}, "
                 f"central value Rs {blend['mid']:,.0f} ({verdict['upside_to_mid']:+.1%} from Rs {price:,.0f}).")
         st.markdown(f"### :{VERDICT_COLOR[verdict['label']]}[{line}]")
@@ -141,6 +145,8 @@ def summary_blend(box, ticker: str, price: float, values: dict, rows: list[dict]
             buy = t1.number_input("Buy at upside of at least (%)", 0.0, 100.0, 15.0, 1.0, key=f"{ticker}_buy_at") / 100
             sell = t2.number_input("Sell at downside of at least (%)", 0.0, 100.0, 15.0, 1.0, key=f"{ticker}_sell_at") / 100
             rating = v.rating_for(verdict["upside_to_mid"], buy, sell)
+            if out is not None:
+                out["rating"] = rating
             st.markdown(f"**Rating on this analysis: {rating}** (central value {verdict['upside_to_mid']:+.1%} from the price; "
                         f"Buy at +{buy:.0%} or more, Sell at -{sell:.0%} or less, otherwise Hold).")
             st.caption(DISCLAIMER)
@@ -151,6 +157,8 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
            default_price: float, default_shares: float, price_res, load_company, rf_reading=None,
            df_raw: pd.DataFrame | None = None, gold_text: str = "", quote=None, quote_fn=None,
            shares_source: str = "") -> None:
+    OUT: dict = {}                       # what the Overview tab reads, so it shows exactly what this tab shows
+    st.session_state["_val_outcome"] = OUT
     macro = _load_macro()
     if rf_reading is not None and rf_reading.status != "missing" and pd.notna(rf_reading.latest):
         # live (or saved) India 10-year yield from the macro board beats the hand-dated file
@@ -191,6 +199,7 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
             yv = v.your_number_verdict(price, yours, band)
             st.markdown(f"**{yv['label']}**: Rs {yours:,.0f} is {yv['upside']:+.1%} from the market price of Rs {price:,.0f} "
                         f"(within +/-{band:.0%} counts as about fair).")
+    OUT.update(ticker=ticker, price=price, shares=shares, yours=yours, band=band)
     if not (price > 0 and shares > 0):
         st.info("Enter a price and share count to see multiples, the DCF and the football field.")
         return
@@ -248,6 +257,7 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
     erp = c.number_input("Equity risk premium (%) (this company)", 0.0, 15.0, ca["erp"] * 100, 0.25,
                          key=f"{ticker}_erp") / 100
     ke = v.discount_rate(rf, beta, erp)
+    OUT.update(ke=ke, beta=beta)
     d.metric("Cost of equity", _pct(ke), help="Risk-free + beta x equity risk premium")
     beta_basis = ("Beta: set in the company assumptions file" if ca["beta_override"] is not None else
                   (price_res.meta.get("beta_note", "Beta:").rstrip(".") + f"; result {_num(beta_info, 2)}, Blume-adjusted "
@@ -284,6 +294,7 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
         w3.metric("Weights: equity / debt", f"{wacc_out['we']:.0%} / {wacc_out['wd']:.0%}")
         w4.metric("WACC (discount rate)", _pct(wacc_out["wacc"]), help="E/(D+E) x cost of equity + D/(D+E) x after-tax cost of debt")
         disc = wacc_out["wacc"]
+        OUT["wacc"] = disc
         clamp_txt = ""
         if pd.notna(kd_raw) and abs(kd_default - kd_raw) > 1e-12:
             clamp_txt = (f" The raw cost of debt was {kd_raw:.2%}; it is held between the risk-free rate and the risk-free "
@@ -311,6 +322,7 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
     # --------------------------------------------------------------- multiples
     st.subheader("2. Multiples: now, own history, peers")
     mu = v.multiples(price, shares, df)
+    OUT.update(mu=mu, is_lender=bool(is_bank or is_insurer))
     prices = price_res.meta["fy"] if price_res is not None and price_res.data is not None else None
     hist = (v.historical_multiples(df, prices, price_res.meta.get("split_factor"))
             if prices is not None else pd.DataFrame(columns=v.MULTIPLE_KEYS))
@@ -436,6 +448,7 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
                "Setting it equal to the discount rate means growth adds no value, the usual conservative check. "
                f"Default: latest ROIC ({_pct(roic_last)}), held between the discount rate and 30%.")
     scs = {k: replace(sc_, ronic=ronic) for k, sc_ in scs.items()}
+    OUT.update(scs=scs, base_rev=base_rev, scaling=scaling)
     guide_src = st.text_input("Source for the management-guided case (link, document, date, quote)", "",
                               key=f"{ticker}_guide_src",
                               help="Paste where the guidance came from. The guidance tracker (Phase 4) will fill this automatically.")
@@ -451,6 +464,7 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
             values[case] = out["per_share"]
         except ValueError as e:
             st.error(f"{case}: {e}")
+    OUT.update(values=values, results=results)
     if results:
         summ = pd.DataFrame({case: {"Value per share (Rs)": r["per_share"],
                                     "vs price": r["per_share"] / price - 1,
@@ -467,6 +481,7 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
         if "Base" in results:
             st.markdown("**Which assumption matters most** (Base case, one lever at a time)")
             lv = v.lever_table(base_rev, scs["Base"], net_debt, shares, last)
+            OUT["lever"] = lv
             st.plotly_chart(tornado_figure(lv, results["Base"]["per_share"], price), width="stretch")
             st.caption("Each driver moves alone: revenue growth by 3 points, EBIT margin by 2 points, discount rate by 1 point "
                        "(a higher rate gives the low end) and terminal growth by 0.5 point (not below 0%). All other "
@@ -509,6 +524,7 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
     st.subheader("4. What does the price assume?")
     if "Base" in scs:
         g_imp = v.implied_growth(price, base_rev, scs["Base"], net_debt, shares, bridge=last)
+        OUT["implied_growth"] = None if pd.isna(g_imp) else float(g_imp)
         hist_g = metrics.cagr(df["revenue"])
         if pd.isna(g_imp):
             st.write("No revenue growth between -20% and 60% a year reaches the current price with the base-case "
@@ -528,7 +544,7 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
         hist if len(hist) else None, peers_df,
         price_res.meta.get("low_52w", np.nan) if price_res is not None else np.nan,
         price_res.meta.get("high_52w", np.nan) if price_res is not None else np.nan)
-    blend = summary_blend(box, ticker, price, values, rows, yours, band, needs_target=scaling and scs['Base'].target_margin is None) if rows else None
+    blend = summary_blend(box, ticker, price, values, rows, yours, band, needs_target=scaling and scs['Base'].target_margin is None, out=OUT) if rows else None
     if rows:
         st.plotly_chart(football_figure(rows, price, blend, yours), width="stretch")
         st.caption(f"{SRC} Prices: {pr_src}. Each bar is a range, not a target. Hover for how each range is built. "

@@ -6,7 +6,7 @@ import streamlit as st
 
 from contextlib import contextmanager
 
-from er import (valuation, overview as overview_mod, tickers as tickers_mod, assumptions, banks, banks_ui, nbfc, data, fetch, guidance, interpret, macro, macro_ui, metrics, peers as peers_mod, quality, quality_ui, reconcile,
+from er import (summary_ui, valuation, overview as overview_mod, tickers as tickers_mod, assumptions, banks, banks_ui, nbfc, data, fetch, guidance, interpret, macro, macro_ui, metrics, peers as peers_mod, quality, quality_ui, reconcile,
                 reconcile_ui, scores, valuation_ui)
 from er.schema import COLUMNS, LABELS
 
@@ -206,114 +206,11 @@ with T['India'], guard('India'):
     macro_ui.render_india(board)
 
 # ---------------- overview ----------------
-with T['Overview'], guard('Overview'):
-    st.subheader(name)
-    _bits = [x for x in (ticker, info.get("sector"), info.get("industry"), info.get("exchange")) if x]
-    if _bits:
-        st.caption(" | ".join(_bits))
-    st.caption(SRC)
-    _lender = CATEGORY in ("bank", "nbfc")
-    if info.get("longBusinessSummary"):
-        with st.expander("What the company does (company description from Yahoo Finance)", expanded=True):
-            st.write(info["longBusinessSummary"])
-    else:
-        st.caption("No company description in the saved data. It appears when live data loads; the Quality tab and the "
-                   "annual report describe the business.")
-
-    # market snapshot
-    if default_price > 0 and default_shares > 0:
-        _mu = valuation.multiples(default_price, default_shares, df)
-        mk = st.columns(5)
-        mk[0].metric("Price (Rs)", f"{default_price:,.2f}")
-        mk[1].metric(f"Market cap ({unit})", f"{default_price * default_shares:,.0f}")
-        mk[2].metric("P/E (latest year)", f"{_mu['pe']:.1f}x" if pd.notna(_mu["pe"]) and _mu["pe"] > 0 else "n/m")
-        mk[3].metric("EV / EBITDA", f"{_mu['ev_ebitda']:.1f}x" if pd.notna(_mu["ev_ebitda"]) and _mu["ev_ebitda"] > 0 else "n/m")
-        mk[4].metric("Price / book", f"{_mu['price_to_book']:.1f}x" if pd.notna(_mu["price_to_book"]) and _mu["price_to_book"] > 0 else "n/m")
-        st.caption("Multiples use the latest fiscal year's statements and the price on the Valuation tab; n/m = not meaningful "
-                   "(loss or negative figure). Price date and source are on the Valuation tab.")
-
-    # latest year cards
-    st.markdown(f"**Latest year (FY{df.index[-1]}), {unit}**")
-    _cards = overview_mod.latest_cards(df, m, _lender)
-    cc = st.columns(len(_cards))
-    for col, cd in zip(cc, _cards):
-        col.metric(cd["label"], f"{cd['value']:,.0f}" if pd.notna(cd["value"]) else "n/a",
-                   None if cd["change"] is None or pd.isna(cd["change"]) else f"{cd['change']:+.1%} vs last year")
-
-    # highlights
-    _hl = overview_mod.highlights(df, m, _lender, growth=(banks.cagr_after_breaks(df['revenue'], banks.derive(df))[0] if _lender else None))
-    if _hl:
-        st.markdown("**At a glance**")
-        for h_ in _hl:
-            st.write("- " + h_)
-
-    # year by year
-    st.markdown("**Year by year**")
-    _ht = overview_mod.history_table(df, m, _lender)
-    _fmt = {r: ("{:.1%}" if r in overview_mod.PERCENT_ROWS else "{:.2f}" if r == "Debt to equity" else "{:,.0f}") for r in _ht.index}
-    _shown = _ht.apply(lambda row: row.map(lambda x, f=_fmt[row.name]: "n/a" if pd.isna(x) else f.format(x)), axis=1)
-    st.dataframe(_shown, width="stretch")
-    _fig = go.Figure()
-    _fig.add_bar(x=df.index, y=df["revenue"], name="Revenue", marker_color="#4C78A8")
-    _fig.add_bar(x=df.index, y=df["net_income"], name="Net income", marker_color="#54A24B")
-    _fig.update_layout(barmode="group", height=280, margin=dict(l=10, r=10, t=30, b=30), title=f"Revenue and net income ({unit})",
-                       xaxis=dict(type="category"))
-    st.plotly_chart(_fig, width="stretch")
-
-    n_years = len(df)
-    st.markdown("**Key ratios**")
-    c = st.columns(5)
-    _rep_ov, _roe_rep, _brk = None, None, []
-    if CATEGORY in ("bank", "nbfc") and ticker:
-        _rep_ov = banks.load_reported(ticker)
-        _roe_rep = banks.reported_return(_rep_ov, "roe_pct")
-        _bd = banks.derive(df)
-        rev_cagr, _brk = banks.cagr_after_breaks(df["revenue"], _bd)
-        ni_cagr, _ = banks.cagr_after_breaks(df["net_income"], _bd)
-    else:
-        rev_cagr, ni_cagr = metrics.cagr(df["revenue"]), metrics.cagr(df["net_income"])
-    _win = (f"Counted from {max(_brk)} because assets grew more than {banks.BREAK_GROWTH:.0%} that year "
-            "(a merger or similar), so earlier years are not comparable." if _brk else f"Over {n_years} years of data")
-    c[0].metric("Revenue CAGR", pct(rev_cagr), help=_win)
-    _loss_note = metrics.loss_start_note(df["net_income"])
-    if _loss_note and pd.isna(ni_cagr):
-        c[1].metric("Net income CAGR", "Not meaningful", help=_loss_note)
-    else:
-        c[1].metric("Net income CAGR", pct(ni_cagr), help=_win)
-    c[2].metric("EBITDA margin (latest)", pct(m["ebitda_margin"].iloc[-1]))
-    if _roe_rep:
-        c[3].metric("ROE (reported)", pct(_roe_rep["value"]),
-                    help=f"{_roe_rep['source']}, page {_roe_rep['page']}, year to {_roe_rep['period_end']}")
-    else:
-        c[3].metric("ROE (latest)", pct(m["roe"].iloc[-1]))
-    c[4].metric("ROCE (latest)", pct(m["roce"].iloc[-1]))
-    if _loss_note and pd.isna(ni_cagr):
-        st.caption(f"Net income growth: {_loss_note}.")
-    if _roe_rep:
-        st.caption(f"ROE reported by the company: {pct(_roe_rep['value'])} ({_roe_rep['source']}, page {_roe_rep['page']}). "
-                   f"Calculated from Yahoo: {pct(m['roe'].iloc[-1])}; differs from reported (see the Data tab note). "
-                   "The reported figure is the one to use.")
-    if CATEGORY in ("bank", "nbfc"):
-        st.warning(f"This looks like a {'bank' if IS_BANK else 'non-bank lender (NBFC)'}. The industrial ratios here "
-                   f"(ROCE, Altman Z, working-capital days) are not meaningful for it. Use the {LENDER_TAB} tab and "
-                   "the price-to-book valuation instead.")
-    elif IS_INSURER:
-        st.warning("This looks like an insurer. The industrial ratios here are not meaningful for it, and bank "
-                   "measures do not apply either. See the Insurer note tab for what to use instead.")
-    elif CATEGORY in ("capital_markets", "other_financial"):
-        st.warning("This is a financial company that is neither a bank, an NBFC nor an insurer. Industrial ratios "
-                   "such as ROCE and working-capital days may not mean much for it; read them with care.")
-    if _ca["segment_notes"]:
-        st.info(_ca["segment_notes"])
-    st.markdown("**Things to check**")
-    flags = metrics.red_flags(df, m)
-    if flags:
-        for f_ in flags:
-            st.write("- " + f_)
-    else:
-        st.write("No automatic flags fired. That is not a clean bill of health: read the filings.")
-    if n_years < 5:
-        st.warning(f"Only {n_years} years of data. Upload a longer history to see a full cycle.")
+# The Overview is drawn last (after the Valuation and Macro link tabs have run) into this placeholder, so it shows
+# exactly what those tabs show.
+with T['Overview']:
+    OV_BOX = st.container()
+st.session_state["_val_outcome"] = None
 
 # ---------------- lender / insurer view (each financial type is treated separately) ----------------
 if LENDER_TAB:
@@ -472,8 +369,26 @@ with T['Valuation'], guard('Valuation'):
                         quote=Q, quote_fn=quote, shares_source=shares_source)
 
 # ---------------- macro link and reconciliation ----------------
+_REC = None
 with T['Macro link and reconciliation'], guard('Macro link and reconciliation'):
-    reconcile_ui.render(ticker or "upload", name, df, m, info, board, price_res, wb_series, SRC)
+    _REC = reconcile_ui.render(ticker or "upload", name, df, m, info, board, price_res, wb_series, SRC)
+
+# ---------------- overview content (needs the Valuation and Macro link results) ----------------
+DEFAULT_PEERS = ("HDFCBANK.NS, ICICIBANK.NS, SBIN.NS, KOTAKBANK.NS, AXISBANK.NS" if IS_BANK
+                 else "BAJFINANCE.NS, CHOLAFIN.NS, SHRIRAMFIN.NS, MUTHOOTFIN.NS" if IS_NBFC
+                 else peers_mod.default_text(ticker, include_self=False, industry=info.get("industry")) if peers_mod.load(ticker or "", industry=info.get("industry"))["peers"]
+                 else "")
+with OV_BOX, guard('Overview'):
+    _out = st.session_state.get("_val_outcome") or {}
+    summary_ui.render({
+        "ticker": ticker, "name": name, "info": info, "df": df, "m": m, "unit": unit, "SRC": SRC, "Q": Q,
+        "price_res": price_res, "board": board, "price": _out.get("price", default_price), "shares": _out.get("shares", default_shares),
+        "category": CATEGORY, "lender": CATEGORY in ("bank", "nbfc"), "lender_tab": LENDER_TAB,
+        "segment_notes": _ca["segment_notes"], "outcome": _out, "rec": _REC, "mcap": mcap_est, "sector": sector,
+        "peer_tickers": [p.strip().upper() for p in DEFAULT_PEERS.split(",") if p.strip()], "load_company": company,
+        "quote_fn": quote, "items": quality.load_items(ticker) if ticker else [],
+        "shareholding": quality.load_shareholding(ticker) if ticker else None,
+        "reported": banks.load_reported(ticker) if ticker and CATEGORY in ("bank", "nbfc") else None})
 
 # ---------------- peers ----------------
 with T['Peers'], guard('Peers'):
