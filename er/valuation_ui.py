@@ -493,7 +493,7 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
         st.plotly_chart(football_figure(rows, price, blend, yours), width="stretch")
         st.caption(f"{SRC} Prices: {pr_src}. Each bar is a range, not a target. Hover for how each range is built. "
                    "Where bars disagree, the assumptions behind them are what to investigate. "
-                   "Analysis for study only, not a recommendation.")
+                   "The blended bar and the verdict at the top follow these ranges. Analysis for study only, not investment advice.")
     else:
         st.info("Not enough data to draw the football field.")
 

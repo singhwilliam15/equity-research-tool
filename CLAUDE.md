@@ -20,7 +20,7 @@ The existing code in this repo (`app.py`, `er/`, `tests/`) is a working single-c
 6. **Interpretations are hypotheses, not verdicts.** Wording: "possible meaning", "check", never "this proves".
 7. **Tests.** Every ratio, score and valuation function has a unit test against a hand-calculated value. Run `python -m pytest` before every commit.
 8. **Small commits**, one logical change each, clear messages.
-9. Educational analysis only; show a short disclaimer in the app footer.
+9. Educational analysis only; show a short disclaimer in the app footer. The Valuation tab may say a stock looks over- or undervalued against the app's own fair-value range, and may show an optional research-note style rating (Buy / Hold / Sell), always next to the disclaimer "Educational exercise built from the assumptions above. It changes when they change. Not investment advice." The rating is off by default (a checkbox) and is never shown unless ticked. The Macro link tab still makes no call.
 
 ## App structure (six tabs)
 Top-down sets a range, bottom-up builds a number, tab 6 compares them.
