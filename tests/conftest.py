@@ -15,6 +15,11 @@ def _blocked(*a, **k):
 
 @pytest.fixture(autouse=True)
 def no_network(monkeypatch):
+    try:
+        import streamlit as st
+        st.cache_data.clear()      # no cached result may leak from one test into the next
+    except Exception:
+        pass
     import requests
     import yfinance
     from er import data as _data, fetch
