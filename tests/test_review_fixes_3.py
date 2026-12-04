@@ -400,3 +400,55 @@ def test_macro_link_tab_shows_no_map_until_one_is_picked(monkeypatch):
     at = _open("TCS.NS")
     assert any("No sector map selected: pick the nearest" in i.value for i in at.info)
     assert not any(s.value.startswith("1. What moves this sector") for s in at.subheader)
+
+
+# ---------------- prompt 4, step 3: scaling companies ----------------
+def _flat(**kw):
+    base = dict(name="x", growth=0.0, ebit_margin=0.02, tax=0.25, dep_pct=0.0, capex_pct=0.0, nwc_pct=0.0,
+                discount=0.10, terminal_growth=0.0, years=10, fade_years=0, ronic=None)
+    base.update(kw)
+    return v.Scenario(**base)
+
+
+def test_margin_path_moves_in_a_straight_line_then_stays():
+    sc = _flat(ebit_margin=0.02, target_margin=0.12, margin_years=5, years=7)
+    assert v.margin_path(sc) == pytest.approx([.04, .06, .08, .10, .12, .12, .12])
+    assert v.margin_path(_flat(ebit_margin=0.02, target_margin=0.12, margin_years=0)) == [0.02] * 10
+    assert v.margin_path(_flat(ebit_margin=0.02)) == [0.02] * 10
+
+
+def test_normalised_tax():
+    assert v.normalised_tax(0.405, 366) == pytest.approx(0.2517)
+    assert v.normalised_tax(0.25, 1000) == pytest.approx(0.25)
+    assert v.normalised_tax(0.10, -50) == pytest.approx(0.2517)
+    assert "outside" in v.tax_choice(0.405, 366)[1] and "not positive" in v.tax_choice(0.1, -50)[1]
+
+
+def test_scaling_detection():
+    from er import metrics
+    idx = [2023, 2024, 2025, 2026]
+    df = pd.DataFrame({"revenue": [10000.0, 20000.0, 35000.0, 54364.0]}, index=idx)
+    m = pd.DataFrame({"ebit_margin": [-0.05, -0.02, 0.0, 0.01]}, index=idx)
+    assert metrics.is_scaling_company(df.iloc[-4:], m) is True
+    df2 = pd.DataFrame({"revenue": [10000.0, 11000.0, 12000.0]}, index=[2024, 2025, 2026])
+    m2 = pd.DataFrame({"ebit_margin": [0.2, 0.21, 0.22]}, index=[2024, 2025, 2026])
+    assert metrics.is_scaling_company(df2, m2) is False
+    r = fetch.load_snapshot("TCS.NS")
+    assert metrics.is_scaling_company(r.data, metrics.build(r.data)) is False
+    # revenue 10,000 to 54,364 over 3 years is a CAGR of about 75.8%, margin 1%
+    d3 = pd.DataFrame({"revenue": [10000.0, 20000.0, 35000.0, 54364.0]}, index=idx)
+    m3 = pd.DataFrame({"ebit_margin": [0.01, 0.01, 0.01, 0.01]}, index=idx)
+    assert metrics.is_scaling_company(d3, m3) is True
+
+
+def test_valuation_rises_when_the_margin_heads_to_a_target():
+    flat = v.scenario_value(1000, _flat(), 0.0, 10.0)
+    assert flat["ev"] == pytest.approx(150.0) and flat["per_share"] == pytest.approx(15.0)
+    sc = _flat(target_margin=0.12, margin_years=5, years=6)
+    out = v.scenario_value(1000, sc, 0.0, 10.0)
+    fcff = [1000 * m_ * 0.75 for m_ in (.04, .06, .08, .10, .12, .12)]
+    pv = sum(f / 1.1 ** (t + 1) for t, f in enumerate(fcff))
+    tv = 1000 * 0.12 * 0.75 / 0.10                                   # terminal FCFF 90 over (10% - 0%)
+    expected = pv + tv / 1.1 ** 6
+    assert out["ev"] == pytest.approx(expected) and out["per_share"] == pytest.approx(expected / 10)
+    assert out["per_share"] > 5 * flat["per_share"]

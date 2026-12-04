@@ -61,3 +61,28 @@ def peer_multiples(tickers: list[str], load_company, quote_fn=None) -> tuple[pd.
         if (r.meta or {}).get("fx_note"):
             notes.append(f"{p}: statements converted from another currency (see the Data tab note for that company)")
     return (pd.DataFrame(rows).T if rows else None), warns, notes
+
+
+def peer_ebit_margins(tickers: list[str], load_company) -> dict:
+    """Latest EBIT margin of each peer that has statements: {ticker: margin}. Peers without data are left out."""
+    from . import metrics
+    out = {}
+    for p in tickers:
+        try:
+            r = load_company(p)
+            if r.data is None or r.data.dropna(how="all").empty:
+                continue
+            mg = metrics.build(r.data.dropna(how="all"))["ebit_margin"].dropna()
+            if len(mg):
+                out[p] = float(mg.iloc[-1])
+        except Exception:
+            continue
+    return out
+
+
+def target_margin_from_peers(margins: dict) -> tuple[float | None, list[str]]:
+    """Median of the peers' positive EBIT margins and the peers used; (None, []) when no peer has a positive margin."""
+    pos = {k: x for k, x in margins.items() if pd.notna(x) and x > 0}
+    if not pos:
+        return None, []
+    return float(pd.Series(pos).median()), sorted(pos)

@@ -103,6 +103,21 @@ def debt_to_equity_reported(df: pd.DataFrame) -> pd.Series:
     return (df["debt"] + _gold_col(df)) / df["equity"]
 
 
+SCALING_MARGIN, SCALING_GROWTH = 0.05, 0.25
+
+
+def is_scaling_company(df: pd.DataFrame, m: pd.DataFrame) -> bool:
+    """True for a company still scaling or only just profitable: latest EBIT margin below 5% with a revenue CAGR above
+    25%, or an operating loss in any of the last 3 years. Needs the statements (for revenue) as well as the metrics."""
+    margins = m["ebit_margin"].dropna()
+    if not len(margins):
+        return False
+    g = cagr(df["revenue"])
+    if margins.iloc[-1] < SCALING_MARGIN and pd.notna(g) and g > SCALING_GROWTH:
+        return True
+    return bool((margins.tail(3) < 0).any())
+
+
 def red_flags(df: pd.DataFrame, m: pd.DataFrame) -> list[str]:
     """Things to check. Debt is already net of any reclassified gold metal loans (apply_gold_metal_loans)."""
     flags = []

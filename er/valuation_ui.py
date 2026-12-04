@@ -103,7 +103,8 @@ DISCLAIMER = ("Educational exercise built from the assumptions above. It changes
 VERDICT_COLOR = {"Undervalued": "green", "Fairly valued": "gray", "Overvalued": "red"}
 
 
-def summary_blend(box, ticker: str, price: float, values: dict, rows: list[dict], yours: float | None, band: float) -> dict | None:
+def summary_blend(box, ticker: str, price: float, values: dict, rows: list[dict], yours: float | None, band: float,
+                  needs_target: bool = False) -> dict | None:
     """Fill the summary box at the top of the tab: blended range, verdict, optional rating. Returns the blend."""
     methods = v.methods_from_football(values, rows)
     with box:
@@ -123,6 +124,10 @@ def summary_blend(box, ticker: str, price: float, values: dict, rows: list[dict]
             st.caption("DCF: low = Bear, central = Base, high = Bull. Multiples: the P/E and EV/EBITDA ranges are averaged; "
                        "central = the middle of the averaged range.")
         blend = v.blended_fair_value(methods, weights)
+        if needs_target:
+            st.info("Set a target margin first. This company is still scaling, so a verdict built on today's margin would "
+                    "mislead; enter a target EBIT margin in section 3 (Scenario DCF).")
+            return None
         if blend["mid"] is None:
             st.info("Not enough methods have data to build a fair-value range.")
             return None
@@ -262,7 +267,7 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
     disc = ke                                           # lenders keep the cost of equity (P/B against ROE view)
     wacc_out = None
     if not (is_bank or is_insurer):
-        tax_now = m["tax_rate"].dropna().iloc[-1] if m["tax_rate"].notna().any() else 0.2517
+        tax_now = v.normalised_tax((df["tax"] / df["pretax_income"]).iloc[-1], df["pretax_income"].iloc[-1])
         debt_now = last["debt"] if pd.notna(last["debt"]) else 0.0
         # interest includes the interest on gold loans, so the cost of debt divides by total borrowings (unadjusted)
         raw_now = df_raw["debt"].iloc[-1]
@@ -373,6 +378,28 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
     fade = st.slider("Fade to terminal growth over the last N years", 0, years, min(5, years), key=f"{ticker}_fade",
                      help="Growth stays at the stage-1 rate, then falls in a straight line to terminal growth by the last "
                           "year, instead of dropping off a cliff. Applied to every case.")
+    scaling = metrics.is_scaling_company(df, m)
+    peer_list = [x.strip().upper() for x in peers_txt.split(",") if x.strip() and x.strip().upper() != ticker.upper()]
+    tgt_default, tgt_peers = (None, [])
+    if scaling:
+        hist_g_now = metrics.cagr(df["revenue"])
+        latest_margin = m["ebit_margin"].dropna().iloc[-1] if m["ebit_margin"].notna().any() else float("nan")
+        st.warning(f"This company is still scaling (EBIT margin {_pct(latest_margin)}, revenue growth {_pct(hist_g_now)} a year). "
+                   "Valuing it on today's margin will look very low. Set a target margin and how long it takes to get there.")
+        tgt_default, tgt_peers = peers_mod.target_margin_from_peers(peers_mod.peer_ebit_margins(peer_list, load_company))
+        if tgt_default is not None:
+            st.caption(f"Default target EBIT margin {_pct(tgt_default)}: the median of the latest EBIT margins of "
+                       f"{', '.join(tgt_peers)} (peers with a positive margin). Bear is 2 points lower and Bull 2 points higher.")
+        else:
+            st.info("No peer with a positive EBIT margin is available, so no target margin is filled in. Enter one for each "
+                    "case, or the summary at the top will not give a verdict.")
+    hist_cagr_all = metrics.cagr(df["revenue"])
+    if pd.notna(hist_cagr_all) and hist_cagr_all > 0.20:
+        st.caption(f"Growth: history is {hist_cagr_all:.1%} a year; the default is capped at 20%. Set your own.")
+    eff_now = (df["tax"] / df["pretax_income"]).iloc[-1]
+    tax_used, tax_why = v.tax_choice(eff_now, df["pretax_income"].iloc[-1])
+    st.caption(f"Tax rate in the cases: {tax_used:.2%}, because {tax_why}. India's new-regime corporate rate is 25.17% "
+               "(22% + 10% surcharge + 4% cess).")
     cols = st.columns(4)
     scs = {}
     for col, case in zip(cols, CASES):
@@ -380,6 +407,15 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
         with col:
             st.markdown(f"**{case}**")
             k = f"{ticker}_{case}"
+            tm = my = None
+            if scaling:
+                td = None if tgt_default is None else round(100 * (tgt_default + {"Bear": -0.02, "Bull": 0.02}.get(case, 0.0)), 2)
+                td = None if td is None else max(td, 0.0)
+                tm_in = st.number_input("Target EBIT margin (%)", min_value=-20.0, max_value=80.0, value=td, step=0.5,
+                                        key=f"{k}_tm_{td}", help="The margin the company is assumed to reach, in a straight "
+                                        "line from today's margin, then held.")
+                tm = None if tm_in is None else tm_in / 100
+                my = int(st.number_input("Years to reach it", min_value=1, max_value=15, value=5, step=1, key=f"{k}_my"))
             scs[case] = v.Scenario(
                 case,
                 growth=_pin("Revenue growth (%)", d0.growth, k + "_g", 0.5, -20, 40),
@@ -390,7 +426,7 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
                 nwc_pct=_pin("Working capital (% of extra rev)", d0.nwc_pct, k + "_w", 1.0, -20, 80),
                 discount=_pin("Discount rate (%)", d0.discount, k + "_r", 0.25, 1, 30),
                 terminal_growth=_pin("Terminal growth (%)", d0.terminal_growth, k + "_tg", 0.25, 0, 8),
-                years=years, fade_years=fade)
+                years=years, fade_years=fade, target_margin=tm, margin_years=(my or 0) if tm is not None else 0)
     roic_last = m["roic"].dropna().iloc[-1] if "roic" in m and m["roic"].notna().any() else float("nan")
     ronic_default = float(min(max(roic_last, disc), 0.30)) if pd.notna(roic_last) else float(disc)
     ronic = _pin("Return on new capital in perpetuity (%)", ronic_default, f"{ticker}_ronic", 0.5, 1, 60,
@@ -488,7 +524,7 @@ def render(df: pd.DataFrame, m: pd.DataFrame, info: dict, ticker: str, unit: str
         hist if len(hist) else None, peers_df,
         price_res.meta.get("low_52w", np.nan) if price_res is not None else np.nan,
         price_res.meta.get("high_52w", np.nan) if price_res is not None else np.nan)
-    blend = summary_blend(box, ticker, price, values, rows, yours, band) if rows else None
+    blend = summary_blend(box, ticker, price, values, rows, yours, band, needs_target=scaling and scs['Base'].target_margin is None) if rows else None
     if rows:
         st.plotly_chart(football_figure(rows, price, blend, yours), width="stretch")
         st.caption(f"{SRC} Prices: {pr_src}. Each bar is a range, not a target. Hover for how each range is built. "

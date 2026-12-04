@@ -242,6 +242,8 @@ class Scenario:
     years: int = 10
     fade_years: int = 0    # last N years of stage 1: growth falls in a straight line to terminal growth (0 = no fade)
     ronic: float | None = None   # return on new invested capital in perpetuity; None = old terminal formula
+    target_margin: float | None = None   # EBIT margin a scaling company is heading to; None = today's margin stays flat
+    margin_years: int = 0                # years to move in a straight line from `ebit_margin` to the target (0 = no move)
 
 
 def growth_path(sc: "Scenario") -> list[float]:
@@ -258,12 +260,45 @@ def growth_path(sc: "Scenario") -> list[float]:
     return out
 
 
+def margin_path(sc: "Scenario") -> list[float]:
+    """EBIT margin for years 1..years. With a target and margin_years > 0 it moves in a straight line from the starting
+    margin to the target by year `margin_years`, then stays flat. Otherwise it stays at the starting margin."""
+    n = int(sc.margin_years)
+    if sc.target_margin is None or n <= 0:
+        return [sc.ebit_margin] * sc.years
+    return [sc.ebit_margin + (sc.target_margin - sc.ebit_margin) * min(t, n) / n for t in range(1, sc.years + 1)]
+
+
 def average_growth(sc: "Scenario") -> float:
     """Compound average yearly growth over the whole stage 1, fade included: (product of (1 + rate))^(1/years) - 1."""
     prod = 1.0
     for r in growth_path(sc):
         prod *= 1 + r
     return prod ** (1 / sc.years) - 1
+
+
+# India's corporate tax rate under the new regime (section 115BAA): 22% base x 1.10 surcharge x 1.04 cess = 25.168%,
+# shown as 25.17%. The Income Tax Department's pages (https://www.incometaxindia.gov.in/domestic-company and
+# https://www.incometaxindia.gov.in/w/tax-rates) list the three components, but they returned 403 to a script on
+# 2026-12-04, so the page text has NOT been opened by us: William to confirm (docs/DATA_WILLIAM_MUST_ENTER.md).
+INDIA_TAX_RATE = 0.2517
+TAX_NORMAL_RANGE = (0.15, 0.35)
+
+
+def normalised_tax(effective: float, pretax: float) -> float:
+    """The tax rate to project: the latest effective rate if it is between 15% and 35% and pre-tax profit is positive,
+    otherwise India's 25.17%. A small profit base makes the effective rate meaningless."""
+    return tax_choice(effective, pretax)[0]
+
+
+def tax_choice(effective: float, pretax: float) -> tuple[float, str]:
+    """(rate, reason) behind normalised_tax, so the screen can say which rate it used and why."""
+    if pd.isna(effective) or pd.isna(pretax) or pretax <= 0:
+        return INDIA_TAX_RATE, "pre-tax profit is not positive, so the effective rate means nothing"
+    if not (TAX_NORMAL_RANGE[0] <= effective <= TAX_NORMAL_RANGE[1]):
+        return INDIA_TAX_RATE, (f"the latest effective rate of {effective:.1%} is outside {TAX_NORMAL_RANGE[0]:.0%} to "
+                                f"{TAX_NORMAL_RANGE[1]:.0%}, which a small profit base can cause")
+    return float(effective), "the latest effective rate is within the normal range"
 
 
 def project(base_revenue: float, sc: Scenario) -> pd.DataFrame:
@@ -275,9 +310,10 @@ def project(base_revenue: float, sc: Scenario) -> pd.DataFrame:
         rev = [base_revenue]
         for r in rates:
             rev.append(rev[-1] * (1 + r))
+    margins = margin_path(sc)
     rows = []
     for t in range(1, sc.years + 1):
-        nopat = rev[t] * sc.ebit_margin * (1 - sc.tax)
+        nopat = rev[t] * margins[t - 1] * (1 - sc.tax)
         fcff = nopat + rev[t] * sc.dep_pct - rev[t] * sc.capex_pct - sc.nwc_pct * (rev[t] - rev[t - 1])
         rows.append({"year": t, "revenue": rev[t], "nopat": nopat, "fcff": fcff,
                      "discount_factor": 1 / (1 + sc.discount) ** t})
@@ -487,7 +523,8 @@ def starting_scenarios(df: pd.DataFrame, m: pd.DataFrame, discount: float, termi
     spread = max(0.5 * abs(g), 0.03)
     rev = df["revenue"]
     margin = m["ebit_margin"].dropna().iloc[-1] if m["ebit_margin"].notna().any() else 0.10
-    tax = m["tax_rate"].dropna().iloc[-1] if m["tax_rate"].notna().any() else 0.2517
+    eff = (df["tax"] / df["pretax_income"]).iloc[-1] if len(df) else float("nan")
+    tax = normalised_tax(eff, df["pretax_income"].iloc[-1] if len(df) else float("nan"))
     capex = (df["capex"].abs() / rev).tail(3).mean()
     dep = (df["depreciation"] / rev).tail(3).mean()
     nwc = (m["nwc"] / rev).dropna()
