@@ -9,3 +9,5 @@ data/banks/candidates/
 data/erp/raw/
 data/history/raw/
 data/history/review/
+data/inbox/*
+!data/inbox/README.md

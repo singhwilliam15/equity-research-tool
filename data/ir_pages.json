@@ -1,0 +1,115 @@
+{
+ "_about": "Investor-relations registry. ir_annual_reports_url is the page that lists annual reports; null until someone has opened it and confirmed. checked = the date it was opened and confirmed (null = not confirmed). automation_allowed is true only where docs/SOURCES.md records that the site's terms permit automated access; today it is false for every company. bse_scrip: only codes read from a filing; null = to confirm. nse_symbol is the ticker without .NS.",
+ "companies": {
+  "HDFCBANK.NS": {
+   "name": "HDFC Bank",
+   "nse_symbol": "HDFCBANK",
+   "bse_scrip": null,
+   "bse_scrip_source": null,
+   "ir_annual_reports_url": "https://www.hdfc.bank.in/about-us/investor-relations/annual-reports",
+   "ir_url_status": "cited earlier in this repository, not re-opened on 2026-12-05",
+   "checked": null,
+   "automation_allowed": false
+  },
+  "LT.NS": {
+   "name": "Larsen & Toubro",
+   "nse_symbol": "LT",
+   "bse_scrip": null,
+   "bse_scrip_source": null,
+   "ir_annual_reports_url": null,
+   "ir_url_status": "not confirmed",
+   "checked": null,
+   "automation_allowed": false
+  },
+  "TATASTEEL.NS": {
+   "name": "Tata Steel",
+   "nse_symbol": "TATASTEEL",
+   "bse_scrip": null,
+   "bse_scrip_source": null,
+   "ir_annual_reports_url": "https://www.tatasteel.com/investors/",
+   "ir_url_status": "cited earlier in this repository, not re-opened on 2026-12-05",
+   "checked": null,
+   "automation_allowed": false
+  },
+  "TCS.NS": {
+   "name": "TCS",
+   "nse_symbol": "TCS",
+   "bse_scrip": null,
+   "bse_scrip_source": null,
+   "ir_annual_reports_url": null,
+   "ir_url_status": "not confirmed",
+   "checked": null,
+   "automation_allowed": false
+  },
+  "TITAN.NS": {
+   "name": "Titan Company",
+   "nse_symbol": "TITAN",
+   "bse_scrip": null,
+   "bse_scrip_source": null,
+   "ir_annual_reports_url": null,
+   "ir_url_status": "not confirmed",
+   "checked": null,
+   "automation_allowed": false
+  },
+  "SUNPHARMA.NS": {
+   "name": "Sun Pharma",
+   "nse_symbol": "SUNPHARMA",
+   "bse_scrip": null,
+   "bse_scrip_source": null,
+   "ir_annual_reports_url": "https://www.sunpharma.com/investors",
+   "ir_url_status": "cited earlier in this repository, not re-opened on 2026-12-05",
+   "checked": null,
+   "automation_allowed": false
+  },
+  "RELIANCE.NS": {
+   "name": "Reliance Industries",
+   "nse_symbol": "RELIANCE",
+   "bse_scrip": null,
+   "bse_scrip_source": null,
+   "ir_annual_reports_url": "https://www.ril.com/",
+   "ir_url_status": "cited earlier in this repository, not re-opened on 2026-12-05",
+   "checked": null,
+   "automation_allowed": false
+  },
+  "BRITANNIA.NS": {
+   "name": "Britannia",
+   "nse_symbol": "BRITANNIA",
+   "bse_scrip": null,
+   "bse_scrip_source": null,
+   "ir_annual_reports_url": null,
+   "ir_url_status": "not confirmed",
+   "checked": null,
+   "automation_allowed": false
+  },
+  "ASIANPAINT.NS": {
+   "name": "Asian Paints",
+   "nse_symbol": "ASIANPAINT",
+   "bse_scrip": null,
+   "bse_scrip_source": null,
+   "ir_annual_reports_url": null,
+   "ir_url_status": "not confirmed",
+   "checked": null,
+   "automation_allowed": false
+  },
+  "NTPC.NS": {
+   "name": "NTPC",
+   "nse_symbol": "NTPC",
+   "bse_scrip": null,
+   "bse_scrip_source": null,
+   "ir_annual_reports_url": null,
+   "ir_url_status": "not confirmed",
+   "checked": null,
+   "automation_allowed": false
+  },
+  "ETERNAL.NS": {
+   "name": "Eternal (Zomato)",
+   "nse_symbol": "ETERNAL",
+   "bse_scrip": 543320,
+   "bse_scrip_source": "scrip code 543320 in an Eternal filing seen on nsearchives.nseindia.com, 2026-12-05",
+   "ir_annual_reports_url": null,
+   "ir_url_status": "not confirmed",
+   "checked": null,
+   "automation_allowed": false
+  }
+ }
+}

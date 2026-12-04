@@ -6,7 +6,7 @@ import streamlit as st
 
 from contextlib import contextmanager
 
-from er import (summary_ui, valuation, overview as overview_mod, tickers as tickers_mod, assumptions, banks, banks_ui, nbfc, data, fetch, guidance, interpret, macro, macro_ui, metrics, peers as peers_mod, quality, quality_ui, reconcile,
+from er import (quarters as quarters_mod, summary_ui, valuation, overview as overview_mod, tickers as tickers_mod, assumptions, banks, banks_ui, nbfc, data, fetch, guidance, interpret, macro, macro_ui, metrics, peers as peers_mod, quality, quality_ui, reconcile,
                 reconcile_ui, scores, valuation_ui)
 from er.schema import COLUMNS, LABELS
 
@@ -240,6 +240,18 @@ with T['Growth and margins'], guard('Growth and margins'):
     fig3.update_layout(yaxis_tickformat=".0%", showlegend=False, xaxis=dict(type="category"))
     st.plotly_chart(fig3, width="stretch")
     st.caption(SRC + " Ask for each swing: was it volume, price, mix or cost?")
+    _q = quarters_mod.load(ticker) if ticker else None
+    if _q is not None:
+        st.markdown("**Last 8 quarters**")
+        _qt = quarters_mod.table(_q)
+        st.dataframe(_qt.rename(columns={"revenue": "Revenue", "revenue_yoy": "Revenue, year on year", "ebitda": "EBITDA",
+                                         "ebitda_margin": "EBITDA margin", "net_income": "Net profit",
+                                         "net_income_yoy": "Net profit, year on year"}).style.format(
+            {"Revenue": "{:,.0f}", "EBITDA": "{:,.0f}", "Net profit": "{:,.0f}", "EBITDA margin": "{:.1%}",
+             "Revenue, year on year": "{:+.1%}", "Net profit, year on year": "{:+.1%}"}, na_rep="n/a"), width="stretch")
+        st.caption(f"Quarterly results from XBRL filings ({_q['source'].iloc[-1].split(',')[0]} and others), saved {_q['as_of'].iloc[-1]}, "
+                   f"{_q['unit'].iloc[-1]}. EBITDA = profit before tax + finance costs + depreciation (a standard build, which can "
+                   "differ from the company's own definition). Year-on-year growth needs the same quarter a year earlier.")
 
 # ---------------- returns ----------------
 with T['Returns'], guard('Returns'):
