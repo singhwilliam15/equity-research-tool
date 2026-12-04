@@ -199,11 +199,30 @@ with T['Overview'], guard('Overview'):
     st.caption(SRC)
     n_years = len(df)
     c = st.columns(5)
-    c[0].metric("Revenue CAGR", pct(metrics.cagr(df["revenue"])), help=f"Over {n_years} years of data")
-    c[1].metric("Net income CAGR", pct(metrics.cagr(df["net_income"])))
+    _rep_ov, _roe_rep, _brk = None, None, []
+    if CATEGORY in ("bank", "nbfc") and ticker:
+        _rep_ov = banks.load_reported(ticker)
+        _roe_rep = banks.reported_return(_rep_ov, "roe_pct")
+        _bd = banks.derive(df)
+        rev_cagr, _brk = banks.cagr_after_breaks(df["revenue"], _bd)
+        ni_cagr, _ = banks.cagr_after_breaks(df["net_income"], _bd)
+    else:
+        rev_cagr, ni_cagr = metrics.cagr(df["revenue"]), metrics.cagr(df["net_income"])
+    _win = (f"Counted from {max(_brk)} because assets grew more than {banks.BREAK_GROWTH:.0%} that year "
+            "(a merger or similar), so earlier years are not comparable." if _brk else f"Over {n_years} years of data")
+    c[0].metric("Revenue CAGR", pct(rev_cagr), help=_win)
+    c[1].metric("Net income CAGR", pct(ni_cagr), help=_win)
     c[2].metric("EBITDA margin (latest)", pct(m["ebitda_margin"].iloc[-1]))
-    c[3].metric("ROE (latest)", pct(m["roe"].iloc[-1]))
+    if _roe_rep:
+        c[3].metric("ROE (reported)", pct(_roe_rep["value"]),
+                    help=f"{_roe_rep['source']}, page {_roe_rep['page']}, year to {_roe_rep['period_end']}")
+    else:
+        c[3].metric("ROE (latest)", pct(m["roe"].iloc[-1]))
     c[4].metric("ROCE (latest)", pct(m["roce"].iloc[-1]))
+    if _roe_rep:
+        st.caption(f"ROE reported by the company: {pct(_roe_rep['value'])} ({_roe_rep['source']}, page {_roe_rep['page']}). "
+                   f"Calculated from Yahoo: {pct(m['roe'].iloc[-1])}; differs from reported (see the Data tab note). "
+                   "The reported figure is the one to use.")
     if CATEGORY in ("bank", "nbfc"):
         st.warning(f"This looks like a {'bank' if IS_BANK else 'non-bank lender (NBFC)'}. The industrial ratios here "
                    f"(ROCE, Altman Z, working-capital days) are not meaningful for it. Use the {LENDER_TAB} tab and "
@@ -443,6 +462,12 @@ with T['Data'], guard('Data'):
     st.dataframe(df.rename(columns=LABELS), width="stretch")
     st.download_button("Download as CSV", df.reset_index().rename(columns={"index": "year"}).to_csv(index=False),
                        "company_data.csv", "text/csv")
+    if CATEGORY in ("bank", "nbfc"):
+        st.info("Yahoo's `equity` line for this company is read from the row 'Stockholders Equity' (first match in "
+                "er/data.py). For HDFC Bank that row shows Rs 8.17 lakh crore for FY2026, which is far above the "
+                "equity a 14.29% reported ROE on about Rs 70,000 crore of profit would imply. So the Yahoo-derived ROE "
+                "(about 8.9%) is not comparable with the reported one. No figure was changed: the reported ROE is "
+                "shown on the Overview with its source, and the Yahoo figure is kept beside it for transparency.")
     st.markdown("**Calculated metrics**")
     st.dataframe(m, width="stretch")
 

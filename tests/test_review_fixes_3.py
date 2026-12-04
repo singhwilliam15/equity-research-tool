@@ -111,3 +111,25 @@ def test_no_caption_shows_raw_error_text(monkeypatch):
         assert not any(b in text for b in BAD), text[:200]
     assert any("did not respond" in t for t in shown)                  # plain words are there
     assert any("HTTPSConnectionPool" in c.value for c in at.code)       # the detail sits in a code block inside an expander
+
+
+# ---------------- A3: lenders show the reported ROE, and growth windows start after a merger ----------------
+def test_cagr_window_starts_after_a_merger_year():
+    from er import banks
+    years = [2022, 2023, 2024, 2025]
+    assets = pd.Series([100.0, 110.0, 203.5, 213.5], index=years)          # +85% in 2024
+    d = pd.DataFrame({"asset_growth": assets.pct_change()}, index=years)
+    d["structural_break"] = d["asset_growth"] > banks.BREAK_GROWTH
+    rev = pd.Series([50.0, 55.0, 100.0, 110.0], index=years)
+    got, brk = banks.cagr_after_breaks(rev, d)
+    assert brk == [2024]
+    assert got == pytest.approx((110.0 / 100.0) ** (1 / 1) - 1)            # 2024 -> 2025 only
+    assert got != pytest.approx((110.0 / 50.0) ** (1 / 3) - 1)
+
+
+def test_hdfc_overview_shows_reported_roe_with_source():
+    at = _open("HDFCBANK.NS")
+    roe = [x for x in at.metric if x.label.startswith("ROE")]
+    assert roe and roe[0].label == "ROE (reported)" and roe[0].value in ("14.3%", "14.29%")
+    assert "page" in roe[0].help and "Annual Report" in roe[0].help
+    assert any("calculated from Yahoo" in c.value.lower() or "Calculated from Yahoo" in c.value for c in at.caption)

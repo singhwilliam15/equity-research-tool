@@ -283,3 +283,28 @@ def starting_roe_cases(derived: pd.DataFrame, reported: pd.DataFrame | None = No
         r = derived["roe"].dropna()
         base = float(r.iloc[-1]) if len(r) else 0.12
     return {"Bear": max(base - 0.02, 0.0), "Base": base, "Bull": base + 0.02}
+
+
+def reported_return(reported: pd.DataFrame | None, column: str) -> dict | None:
+    """Latest reported ROE or ROA (column 'roe_pct' / 'roa_pct') with where it came from, or None if none is saved.
+    Returns {'value' (fraction), 'period_end', 'source', 'page'}."""
+    if reported is None or column not in reported.columns:
+        return None
+    v = reported.dropna(subset=[column])
+    if not len(v):
+        return None
+    row = v.iloc[-1]
+    page = row.get("page")
+    return {"value": float(row[column]) / 100, "period_end": pd.Timestamp(row["period_end"]).date().isoformat(),
+            "source": str(row.get("source", "") or ""), "page": None if pd.isna(page) else page}
+
+
+def cagr_after_breaks(series: pd.Series, d: pd.DataFrame) -> tuple[float, list[int]]:
+    """Compound growth that starts after the last structural-break year (asset growth above BREAK_GROWTH).
+    The break year's own jump is excluded: the window starts at the break year's value. Returns (cagr, break years)."""
+    from .metrics import cagr
+    brk = break_years(d)
+    s = series.dropna()
+    if brk:
+        s = s[s.index >= max(brk)]
+    return cagr(s), brk
