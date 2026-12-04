@@ -308,3 +308,74 @@ def test_your_number_verdict_appears_on_the_page():
     price = next(n for n in at.number_input if n.label == "Current market price (Rs)").value
     next(n for n in at.number_input if n.label == "Your fair value per share (Rs), optional").set_value(price * 1.2).run()
     assert any("Undervalued on your number" in m.value for m in at.markdown)
+
+
+# ---------------- prompt 4, step 1: ticker input ----------------
+from er import tickers as tk
+
+
+def _has(*present):
+    return lambda t: t in present
+
+
+def test_bare_name_gets_ns_first_then_bo():
+    r = tk.resolve("  eternal ", _has("ETERNAL.NS"), aliases={})
+    assert r["ticker"] == "ETERNAL.NS" and r["found"] and any("NSE" in m for m in r["messages"])
+    r = tk.resolve("abc", _has("ABC.BO"), aliases={})
+    assert r["ticker"] == "ABC.BO" and any("BSE" in m for m in r["messages"])
+    assert tk.resolve("zzz", _has(), aliases={})["found"] is False
+    assert tk.resolve("tcs.ns", _has(), aliases={})["ticker"] == "TCS.NS"
+
+
+def test_renamed_listing_resolves_through_the_alias_file_and_says_so():
+    al = tk.load_aliases()
+    assert al["ZOMATO"]["now"] == "ETERNAL" and al["ZOMATO"]["source_url"].startswith("https://nsearchives.nseindia.com")
+    r = tk.resolve("ZOMATO", _has("ETERNAL.NS"))
+    assert r["ticker"] == "ETERNAL.NS" and r["messages"][0].startswith("ZOMATO is now listed as ETERNAL (")
+    assert tk.resolve("zomato.ns", _has("ETERNAL.NS"))["ticker"] == "ETERNAL.NS"
+
+
+class _FakeSearch:
+    def __init__(self, query, max_results=8, news_count=0):
+        self.quotes = [{"symbol": "ETERNAL.NS", "longname": "Eternal Limited"}, {"symbol": "ZOMAF", "shortname": "x"},
+                       {"symbol": "ETERNAL.BO", "shortname": "ETERNAL"}, {"symbol": "ETERNAL.NS", "longname": "dup"}]
+
+
+class _FakeYF:
+    Search = _FakeSearch
+
+
+class _BrokenYF:
+    @staticmethod
+    def Search(*a, **k):
+        raise RuntimeError("down")
+
+
+def test_name_search_returns_nse_and_bse_suggestions_only():
+    out = tk.search_by_name("zomato", _FakeYF)
+    assert [h["ticker"] for h in out] == ["ETERNAL.NS", "ETERNAL.BO"] and out[0]["name"] == "Eternal Limited"
+    assert tk.search_by_name("zomato", _BrokenYF) == []
+
+
+def test_display_name_falls_back_in_order():
+    assert tk.display_name({"longName": "Eternal Limited"}, "ETERNAL.NS") == "Eternal Limited"
+    assert tk.display_name({"shortName": "ETERNAL"}, "ETERNAL.NS") == "ETERNAL"
+    assert tk.display_name({}, "ETERNAL.NS", {"longName": "Eternal Limited"}) == "Eternal Limited"
+    assert tk.display_name({}, "ETERNAL.NS") == "ETERNAL.NS"
+
+
+def test_no_failure_message_has_a_doubled_full_stop(monkeypatch):
+    def boom(_):
+        raise RuntimeError("No financial statements returned for X. Use the NSE form 'MARUTI.NS' or upload a file instead.")
+    monkeypatch.setattr(_data, "fetch_live", boom)
+    r = fetch._fetch_core("NOSUCH.NS")
+    assert r.data is None and ".." not in r.meta["note"] and ".." not in r.meta["error"]
+    assert ".." not in __import__("inspect").getsource(_data.fetch_live).replace("...", "")
+
+
+def test_typing_a_bare_name_in_the_app_finds_the_ns_listing_and_says_which():
+    at = AppTest.from_file(APP, default_timeout=180).run()
+    at.sidebar.selectbox[0].select("Other: type a ticker").run()
+    at.sidebar.text_input[0].set_value("tcs").run()
+    assert not at.exception
+    assert any("TCS.NS was used" in c.value for c in at.sidebar.caption)

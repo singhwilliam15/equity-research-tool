@@ -1,0 +1,11 @@
+{
+ "_about": "Renamed NSE/BSE symbols. Key = the old symbol without suffix. Add an entry only after opening the exchange notice and citing it.",
+ "aliases": {
+  "ZOMATO": {
+   "now": "ETERNAL",
+   "source": "NSE circular NSE/CML/67420 (ref 0518/2025), 'Change in the name and symbol of Zomato Limited': ZOMATO to ETERNAL, effective 9 April 2025",
+   "source_url": "https://nsearchives.nseindia.com/corporate/apandya_03042025182325_CML67420.pdf",
+   "date": "2025-04-03"
+  }
+ }
+}

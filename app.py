@@ -6,7 +6,7 @@ import streamlit as st
 
 from contextlib import contextmanager
 
-from er import (assumptions, banks, banks_ui, nbfc, data, fetch, guidance, interpret, macro, macro_ui, metrics, peers as peers_mod, quality, quality_ui, reconcile,
+from er import (tickers as tickers_mod, assumptions, banks, banks_ui, nbfc, data, fetch, guidance, interpret, macro, macro_ui, metrics, peers as peers_mod, quality, quality_ui, reconcile,
                 reconcile_ui, scores, valuation_ui)
 from er.schema import COLUMNS, LABELS
 
@@ -91,7 +91,21 @@ with st.sidebar:
         choice = st.selectbox("Company", list(names) + ["Other: type a ticker"], index=3,
                               help="Ten showcase companies work offline too, using saved snapshots.")
         if choice.startswith("Other"):
-            ticker = st.text_input("Ticker in NSE form, e.g. DMART.NS", "").strip().upper()
+            typed = st.text_input("Ticker or company name, e.g. DMART or DMART.NS", "", key="typed_ticker")
+            ticker = ""
+            if typed.strip():
+                rs = tickers_mod.resolve(typed, lambda t: company(t).data is not None)
+                ticker = rs["ticker"]
+                for msg in rs["messages"]:
+                    st.caption(msg)
+                if not rs["found"]:
+                    st.warning(f"No financial statements found for {typed.strip().upper()}.")
+                    found = tickers_mod.search_by_name(typed)
+                    if found:
+                        st.caption("Did you mean:")
+                    for hit in found:
+                        st.button(f"{hit['name']}: {hit['ticker']}", key=f"pick_{hit['ticker']}",
+                                  on_click=lambda t=hit["ticker"]: st.session_state.update(typed_ticker=t))
         else:
             ticker = names[choice]
         if ticker:
@@ -151,7 +165,7 @@ def gold_note() -> str:
             "because interest includes the interest on gold loans.")
 
 
-name = info.get("longName") or ticker or "Uploaded company"
+name = tickers_mod.display_name(info, ticker, (fetch.load_snapshot(ticker).meta.get("info") if ticker and fetch.load_snapshot(ticker) is not None else None))
 sector = info.get("sector")
 SRC = f"Source: {source}, as of {as_of}. Units: {unit}. Fiscal years {int(df.index[0])} to {int(df.index[-1])}."
 if res is not None and res.is_fallback:
