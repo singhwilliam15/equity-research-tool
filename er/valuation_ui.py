@@ -445,8 +445,11 @@ def sanity_box(value, price, base_rev, sc, net_debt, shares, last, mu, hist, yea
     with st.container(border=True):
         st.markdown(f"**The base case is {abs(gap):.0%} {'above' if gap > 0 else 'below'} the price: what does the price imply?**")
         pe_own = hist["pe"].median() if "pe" in hist.columns and hist["pe"].notna().any() else float("nan")
-        st.write(f"- **P/E the price implies:** {_num(mu['pe'], 1)}x on the latest earnings; the company's own median "
-                 f"P/E over its history is {_num(pe_own, 1)}x.")
+        implied = (f"{mu['pe']:,.1f}x on the latest earnings" if pd.notna(mu["pe"])
+                   else "not available (no positive latest earnings)")
+        own = (f"the company's own median P/E over its history is {pe_own:,.1f}x" if pd.notna(pe_own)
+               else "own-history P/E not available (no year-end prices)")
+        st.write(f"- **P/E the price implies:** {implied}; {own}.")
         g_imp = v.implied_growth(price, base_rev, sc, net_debt, shares, bridge=last)
         if pd.notna(g_imp):
             st.write(f"- **Growth the price needs:** about {_pct(g_imp)} a year for {years} years (before the fade), "

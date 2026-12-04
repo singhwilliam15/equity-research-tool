@@ -159,3 +159,27 @@ def test_macro_link_tab_for_tcs_shows_the_weighting_expander(monkeypatch):
     monkeypatch.setattr(fetch, "fetch_macro_series", fake)
     at = _open("TCS.NS")
     assert any("weighted by region" in e.label for e in at.expander)
+
+
+# ---------------- A5: no "n/ax", "nan" or "None" shown as a value ----------------
+import re
+_JUNK = re.compile(r"n/ax|\bnan\b|\bNone\b(?! of)|\bNaN\b")
+
+
+def _all_text(at):
+    groups = (at.caption, at.markdown, at.warning, at.info, at.error, at.text, at.success, at.subheader, at.header)
+    return [e.value for g in groups for e in g]
+
+
+@pytest.mark.parametrize("ticker", ["TITAN.NS", "TCS.NS"])
+def test_no_junk_values_in_text_offline(ticker):
+    at = _open(ticker)
+    bad = [t for t in _all_text(at) if _JUNK.search(t)]
+    assert not bad, bad[0][:300]
+
+
+def test_sanity_box_says_own_history_unavailable_without_year_end_prices():
+    at = _open("TITAN.NS")
+    box = [t for t in _all_text(at) if "P/E the price implies" in t]
+    assert box, "Titan's base case is far from its price, so the sanity box should be present"
+    assert "own-history P/E not available (no year-end prices)" in box[0]
