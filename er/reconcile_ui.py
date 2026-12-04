@@ -27,12 +27,21 @@ def _factor_table(rows: list[dict], board: dict) -> pd.DataFrame:
 
 
 def _bottom_up(ticker: str, df: pd.DataFrame, m: pd.DataFrame, discount: float) -> dict:
-    """Bear/base/bull stage-1 growth: the Valuation tab's inputs if the user has set them, else the starting rules."""
+    """Per case: stage-1 growth and the average growth over the whole forecast (fade included).
+    Uses the Valuation tab's inputs if the user has set them, else the starting rules."""
+    from dataclasses import replace
     start = v.starting_scenarios(df, m, discount, 0.04)
+    years = int(st.session_state.get(f"{ticker}_years", 10))
+    fade = int(st.session_state.get(f"{ticker}_fade", min(5, years)))
     out = {}
     for case in ("Bear", "Base", "Bull"):
         shown = st.session_state.get(f"{ticker}_{case}_g")          # stored as a percent by the Valuation tab
-        out[case] = (float(shown) / 100) if shown is not None else start[case].growth
+        tg = st.session_state.get(f"{ticker}_{case}_tg")
+        sc = replace(start[case], growth=(float(shown) / 100) if shown is not None else start[case].growth,
+                     terminal_growth=(float(tg) / 100) if tg is not None else start[case].terminal_growth,
+                     years=years, fade_years=fade)
+        out[case] = {"stage1": sc.growth, "average": v.average_growth(sc), "terminal": sc.terminal_growth,
+                     "years": years, "fade": fade}
     return out
 
 
@@ -157,20 +166,25 @@ def render(ticker: str, name: str, df: pd.DataFrame, m: pd.DataFrame, info: dict
     c = st.columns(4)
     c[0].metric("Top-down low", f"{rng['low']:.1%}")
     c[1].metric("Top-down high", f"{rng['high']:.1%}")
-    c[2].metric("Bottom-up base", f"{bu['Base']:.1%}")
-    c[3].metric("Position", reconcile.position(bu["Base"], rng["low"], rng["high"])["label"].capitalize())
+    b = bu["Base"]
+    c[2].metric("Bottom-up base: average growth", f"{b['average']:.1%}",
+                help=f"Stage-1 rate {b['stage1']:.1%} for {b['years'] - b['fade']} years, then a straight-line fade to "
+                     f"{b['terminal']:.1%} over {b['fade']} years. This is the compound average over all {b['years']} years.")
+    c[3].metric("Position (on the average)", reconcile.position(b["average"], rng["low"], rng["high"])["label"].capitalize())
+    st.caption(f"Base case stage-1 rate: {b['stage1']:.1%}. Average over {b['years']} years including the fade: {b['average']:.1%}. "
+               "The comparison with the range uses the average, because the fade pulls later years down.")
     fig = go.Figure()
     fig.add_shape(type="rect", x0=rng["low"] * 100, x1=rng["high"] * 100, y0=0, y1=1, fillcolor="#4C78A8",
                   opacity=0.25, line_width=0)
     fig.add_vline(x=rng["base"] * 100, line_dash="dot", line_color="#4C78A8")
     for case, color in (("Bear", "#E45756"), ("Base", "#54A24B"), ("Bull", "#F58518")):
-        fig.add_scatter(x=[bu[case] * 100], y=[0.5], mode="markers+text", text=[case], textposition="top center",
+        fig.add_scatter(x=[bu[case]["average"] * 100], y=[0.5], mode="markers+text", text=[case], textposition="top center",
                         marker=dict(size=14, color=color), showlegend=False)
-    fig.update_layout(title="Sector growth range (shaded) and the company's bear / base / bull growth",
+    fig.update_layout(title="Sector growth range (shaded) and the company's bear / base / bull average growth",
                       xaxis_title="Revenue growth a year (%)", yaxis=dict(visible=False, range=[0, 1]), height=240,
                       margin=dict(l=10, r=10, t=50, b=40))
     st.plotly_chart(fig, width="stretch")
-    st.markdown(reconcile.reconciliation_note(name, sector, bu["Base"], rng, smap))
+    st.markdown(reconcile.reconciliation_note(name, sector, b["average"], rng, smap, stage1=b["stage1"]))
     st.caption(SRC + (" Bottom-up growth is taken from your Valuation-tab inputs." if from_val else
                       " Bottom-up growth uses the starting rules (open the Valuation tab to set your own).")
                + " The DCF growth rate applies to the first stage of the forecast, so this is a rough comparison. "

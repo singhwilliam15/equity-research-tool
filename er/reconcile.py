@@ -77,11 +77,14 @@ def position(bottom_up: float, low: float, high: float) -> dict:
     return {"label": "inside", "distance": 0.0}
 
 
-def reconciliation_note(company: str, sector: str, bottom_up: float, rng: dict, justifiers: dict) -> str:
+def reconciliation_note(company: str, sector: str, bottom_up: float, rng: dict, justifiers: dict,
+                        stage1: float | None = None) -> str:
     """Plain-language note on inside / above / below and what would justify it. Percent inputs are fractions."""
     pos = position(bottom_up, rng["low"], rng["high"])
     span = f"{rng['low']:.1%} to {rng['high']:.1%}"
-    head = f"The bottom-up base case for {company} is {bottom_up:.1%} a year; the top-down range for {sector} is {span}"
+    first = f" (stage-1 rate {stage1:.1%}, fading toward terminal growth)" if stage1 is not None else ""
+    head = (f"The bottom-up base case for {company} averages {bottom_up:.1%} a year{first}; "
+            f"the top-down range for {sector} is {span}")
     if pos["label"] == "inside":
         return (f"{head}. It sits inside the range. Possible meaning: the company is assumed to grow roughly in line "
                 "with the economy and the sector. Check that the margin and capex assumptions fit that pace, and "

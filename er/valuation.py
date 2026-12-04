@@ -258,6 +258,14 @@ def growth_path(sc: "Scenario") -> list[float]:
     return out
 
 
+def average_growth(sc: "Scenario") -> float:
+    """Compound average yearly growth over the whole stage 1, fade included: (product of (1 + rate))^(1/years) - 1."""
+    prod = 1.0
+    for r in growth_path(sc):
+        prod *= 1 + r
+    return prod ** (1 / sc.years) - 1
+
+
 def project(base_revenue: float, sc: Scenario) -> pd.DataFrame:
     """Revenue and free cash flow to the firm: NOPAT + depreciation - capex - change in working capital."""
     rates = growth_path(sc)

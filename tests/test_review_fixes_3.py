@@ -199,3 +199,27 @@ def test_utility_scores_tab_warns_but_keeps_the_number():
                for w in at.warning)
     p = [x for x in at.metric if x.label == "Piotroski F-score"]
     assert p and "Not meaningful" not in p[0].value and p[0].value.strip() != ""
+
+
+# ---------------- A8: the bottom-up comparison uses the average growth including the fade ----------------
+def _fade_scenario():
+    return v.Scenario("Base", growth=0.12, ebit_margin=0.2, tax=0.25, dep_pct=0.03, capex_pct=0.04, nwc_pct=0.1,
+                      discount=0.11, terminal_growth=0.04, years=10, fade_years=5)
+
+
+def test_growth_path_and_compound_average_with_a_five_year_fade():
+    sc = _fade_scenario()
+    assert v.growth_path(sc) == pytest.approx([.12, .12, .12, .12, .12, .104, .088, .072, .056, .04])
+    expected = np.prod([1 + r for r in [.12] * 5 + [.104, .088, .072, .056, .04]]) ** 0.1 - 1
+    assert v.average_growth(sc) == pytest.approx(expected)
+    assert 0.0955 < v.average_growth(sc) < 0.0957                              # about 9.56%
+
+
+def test_position_is_judged_on_the_average_not_the_stage_1_rate():
+    from er import reconcile
+    avg = v.average_growth(_fade_scenario())
+    rng = {"low": 0.06, "high": 0.11}
+    assert reconcile.position(0.12, rng["low"], rng["high"])["label"] == "above"      # stage-1 alone says above
+    assert reconcile.position(avg, rng["low"], rng["high"])["label"] == "inside"      # the average is inside
+    note = reconcile.reconciliation_note("Co", "Sector", avg, rng, {}, stage1=0.12)
+    assert "stage-1 rate 12.0%" in note and "averages 9.6%" in note
