@@ -22,7 +22,7 @@ SNAP_COLUMNS = ["key", "date", "value", "source", "as_of", "source_url", "note"]
 
 SECTORS = ["Finance", "Producer Manufacturing", "Non-Energy Minerals", "Technology Services",
            "Consumer Durables", "Health Technology", "Energy Minerals", "Consumer Non-Durables",
-           "Process Industries", "Utilities"]
+           "Process Industries", "Utilities", "Consumer internet and platforms"]
 
 # a reading older than this (days since its period) is flagged as stale on screen
 STALE_DAYS = {"daily": 10, "monthly": 75, "annual": 550}

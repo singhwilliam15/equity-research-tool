@@ -33,6 +33,11 @@ YAHOO_SECTOR = {
     "consumer defensive": "Consumer Non-Durables", "utilities": "Utilities", "basic materials": "Process Industries",
     "communication services": "Technology Services",
 }
+# Yahoo industry strings (lower case) that map straight to a sector map. Checked on 2026-12-04: Yahoo returns
+# "Internet Retail" for both ETERNAL.NS and SWIGGY.NS. "Specialty Retail" is not listed because it cannot tell an
+# online business from a shop.
+YAHOO_INDUSTRY = {"internet retail": "Consumer internet and platforms",
+                  "internet content & information": "Consumer internet and platforms"}
 MINERAL_WORDS = ("steel", "metal", "mining", "aluminum", "aluminium", "copper", "coal", "gold")
 # factors that are interest rates or spreads move in points, everything else in per cent
 RATE_KEYS = {"us10y", "fed_rate", "in_gsec10", "in_repo", "vix"}
@@ -43,7 +48,9 @@ def sector_for(ticker: str, yahoo_sector: str | None = None, yahoo_industry: str
     if ticker.upper() in SHOWCASE:
         return SHOWCASE[ticker.upper()][1]
     sec = (yahoo_sector or "").lower().strip()
-    ind = (yahoo_industry or "").lower()
+    ind = (yahoo_industry or "").lower().strip()
+    if ind in YAHOO_INDUSTRY:
+        return YAHOO_INDUSTRY[ind]
     if sec == "basic materials" and any(w in ind for w in MINERAL_WORDS):
         return "Non-Energy Minerals"
     return YAHOO_SECTOR.get(sec)

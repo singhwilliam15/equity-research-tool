@@ -50,11 +50,12 @@ def render(ticker: str, name: str, df: pd.DataFrame, m: pd.DataFrame, info: dict
     sm = reconcile.load_sector_map()
     guess = reconcile.sector_for(ticker, info.get("sector"), info.get("industry"))
     sectors = list(sm)
-    sector = st.selectbox("Sector map to use", sectors, index=sectors.index(guess) if guess in sectors else 0,
-                          key=f"{ticker}_rec_sector",
+    sector = st.selectbox("Sector map to use", sectors, index=sectors.index(guess) if guess in sectors else None,
+                          key=f"{ticker}_rec_sector", placeholder="Pick the nearest sector map",
                           help="Chosen from the company's sector label. Change it if the company straddles sectors.")
-    if guess is None:
-        st.warning("Could not match this company to one of the ten sector maps automatically; pick the nearest one.")
+    if sector is None:
+        st.info("No sector map selected: pick the nearest. Nothing below is shown until one is picked.")
+        return
     smap = sm[sector]
     st.caption("Sector maps are curated hypotheses (data/sector_map.json), not data. Latest readings come from the "
                "Global and India tabs and keep their dates and sources.")

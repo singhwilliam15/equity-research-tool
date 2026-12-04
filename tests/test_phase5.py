@@ -18,9 +18,9 @@ def test_sector_for_showcase_and_yahoo_labels():
     assert reconcile.sector_for("XYZ.NS", "Mystery", "") is None
 
 
-def test_all_ten_showcase_sectors_have_a_map_and_valid_factors():
+def test_all_showcase_sectors_have_a_map_and_valid_factors():
     sm = reconcile.load_sector_map()
-    assert set(sm) == {s for _, s in reconcile.SHOWCASE.values()} == set(macro.SECTORS)
+    assert set(sm) == set(macro.SECTORS) and {s for _, s in reconcile.SHOWCASE.values()} <= set(sm)
     for sector, d in sm.items():
         assert len(d["revenue"]) >= 3 and len(d["cost"]) >= 1, sector
         assert d["above_justified_by"] and d["below_justified_by"], sector

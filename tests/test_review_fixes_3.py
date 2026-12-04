@@ -379,3 +379,24 @@ def test_typing_a_bare_name_in_the_app_finds_the_ns_listing_and_says_which():
     at.sidebar.text_input[0].set_value("tcs").run()
     assert not at.exception
     assert any("TCS.NS was used" in c.value for c in at.sidebar.caption)
+
+
+# ---------------- prompt 4, step 2: sector map ----------------
+def test_unmatched_industry_gives_no_map_and_internet_retail_gets_the_new_one():
+    from er import reconcile, macro
+    assert reconcile.sector_for("XYZ.NS", "Industrials-ish", "Unheard Of Industry") is None
+    assert reconcile.sector_for("ETERNAL.NS", "Consumer Cyclical", "Internet Retail") == "Consumer internet and platforms"
+    assert reconcile.sector_for("SWIGGY.NS", "Consumer Cyclical", "Internet Retail") == "Consumer internet and platforms"
+    assert reconcile.sector_for("MARUTI.NS", "Consumer Cyclical", "Auto Manufacturers") == "Consumer Durables"
+    sm = reconcile.load_sector_map()["Consumer internet and platforms"]
+    for r in sm["revenue"] + sm["cost"]:
+        assert r["factor"] in macro.BY_KEY and r["effect"] in ("+", "-", "mixed") and r["why"]
+    assert sm["above_justified_by"] and sm["below_justified_by"]
+
+
+def test_macro_link_tab_shows_no_map_until_one_is_picked(monkeypatch):
+    from er import reconcile
+    monkeypatch.setattr(reconcile, "sector_for", lambda *a, **k: None)
+    at = _open("TCS.NS")
+    assert any("No sector map selected: pick the nearest" in i.value for i in at.info)
+    assert not any(s.value.startswith("1. What moves this sector") for s in at.subheader)
