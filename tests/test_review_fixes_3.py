@@ -529,3 +529,15 @@ def test_company_list_beats_the_industry_list_and_unknown_industry_gives_none():
     assert peers.load("NEW.NS", industry="Unheard Of")["peers"] == []
     other = peers.load("INFY.NS", industry="Information Technology Services")
     assert "TCS.NS" in [p["ticker"] for p in other["peers"]] and "INFY.NS" not in [p["ticker"] for p in other["peers"]]
+
+
+# ---------------- prompt 4, step 7: Eternal ----------------
+def test_eternal_opens_with_the_new_sector_map_banner_no_target_and_no_verdict():
+    at = _open("ETERNAL.NS")
+    assert any("still scaling" in w.value for w in at.warning)
+    assert any("No peer with a positive EBIT margin" in i.value for i in at.info)
+    assert any("Set a target margin first" in i.value for i in at.info)
+    assert not any("against this analysis" in m.value for m in at.markdown)
+    assert any("outside 15% to 35%" in c.value and "25.17%" in c.value for c in at.caption)
+    assert at.selectbox(key="ETERNAL.NS_rec_sector").value == "Consumer internet and platforms"
+    assert any("Long-term treasury investments" in str(d.value.index.tolist()) for d in at.dataframe)
